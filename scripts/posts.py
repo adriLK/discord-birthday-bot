@@ -1,11 +1,12 @@
 """Builds announcements, so that a preview and the real post can't differ."""
 
 import io
+from datetime import date
 
 import discord
 
-from birthdays import messages
-from birthdays.store import Server
+from scripts import dates, messages
+from scripts.store import Server
 
 DEFAULT_COLOR = 0xF47FFF
 
@@ -17,15 +18,23 @@ def build(
     channel: discord.abc.GuildChannel | None,
     *,
     belated: bool,
+    day: date,
     picture: tuple[str, bytes] | None = None,
 ) -> dict:
-    """The arguments to send a post with. Picture is the member's own, if they have one."""
+    """
+    The arguments to send a post with. Day is the birthday itself, and picture is
+    the member's own, if they have one.
+    """
     template = messages.template(server, belated)
     text = messages.render(
-        template, mention=member.mention, name=member.display_name, server=guild.name
+        template,
+        mention=member.mention,
+        name=member.display_name,
+        server=guild.name,
+        date=dates.format_day(day.month, day.day),
     )
-    # Without Embed Links the card wouldn't show, so post the plain text.
-    if not server.embed or (channel and not channel.permissions_for(guild.me).embed_links):
+    # Posts are cards. Without Embed Links one wouldn't show, so post the plain text.
+    if channel and not channel.permissions_for(guild.me).embed_links:
         return {"content": text}
 
     color = DEFAULT_COLOR if server.embed_color is None else server.embed_color
@@ -46,15 +55,15 @@ def problems(
 ) -> list[str]:
     """Reasons a real post would fail, or look different from what was chosen."""
     if server.channel_id is None:
-        return ["Announcements are off until you run `/birthday channel`."]
+        return ["Announcements are off until you set a channel with `/settings`."]
     if channel is None:
-        return ["The announcement channel no longer exists. Run `/birthday channel`."]
+        return ["The announcement channel no longer exists. Set one with `/settings`."]
     allowed = channel.permissions_for(guild.me)
     if not (allowed.view_channel and allowed.send_messages):
         return [f"I can't post in {channel.mention}."]
-    if server.embed and not allowed.embed_links:
+    if not allowed.embed_links:
         return [f"I need Embed Links in {channel.mention}. Until then I'll post plain text."]
-    if server.embed and server.pictures and not allowed.attach_files:
+    if server.pictures and not allowed.attach_files:
         return [
             f"I need Attach Files in {channel.mention} to post members' pictures. "
             "Until then I'll post cards without them."

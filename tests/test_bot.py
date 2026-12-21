@@ -1,9 +1,10 @@
+from conftest import put_picture
 from unittest.mock import AsyncMock
 
 import pytest
 
 import bot
-from birthdays.config import Config
+from scripts.config import Config
 
 
 def test_missing_token_has_a_clear_message(monkeypatch):
@@ -27,7 +28,7 @@ async def test_failed_sync_still_closes_the_database(tmp_path, monkeypatch):
 async def test_startup_reports_the_size_of_saved_pictures(tmp_path, monkeypatch, caplog):
     path = tmp_path / "test.db"
     first = await bot.BirthdayStore.open(path)
-    await first.set_picture(1, 2, "birthday.png", b"x" * (3 * 1024 * 1024 // 2))
+    await put_picture(first, 1, 2, "birthday.png", b"x" * (3 * 1024 * 1024 // 2))
     await first.close()
 
     client = bot.DiscordBot(path)
@@ -45,7 +46,7 @@ async def test_startup_warns_when_pictures_are_nearly_filling_the_limit(
 ):
     path = tmp_path / "test.db"
     first = await bot.BirthdayStore.open(path)
-    await first.set_picture(1, 2, "birthday.png", b"x" * 900)
+    await put_picture(first, 1, 2, "birthday.png", b"x" * 900)
     await first.close()
 
     client = bot.DiscordBot(path, Config(picture_storage_gb=1000 / 1024**3, warn_at_percent=80))
@@ -67,8 +68,43 @@ def test_a_broken_config_file_stops_the_bot_with_a_clear_message(tmp_path, monke
         bot.main()
 
 
-def test_the_shipped_config_file_is_valid():
-    assert bot.load_config(bot.CONFIG_PATH) == Config(1, 80)
+def test_starting_makes_a_config_file_with_the_defaults(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "config.toml"
+    monkeypatch.setattr(bot, "load_dotenv", lambda path: None)
+    monkeypatch.setattr(bot, "CONFIG_PATH", path)
+    monkeypatch.delenv("TOKEN", raising=False)
+    with pytest.raises(SystemExit, match="TOKEN is not set"):
+        bot.main()
+    assert bot.load_config(path) == Config()
+    assert "Made config.toml" in capsys.readouterr().out
+
+
+def test_starting_keeps_an_existing_config_file(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "config.toml"
+    path.write_text("picture_storage_gb = 5\n", encoding="utf-8")
+    monkeypatch.setattr(bot, "load_dotenv", lambda path: None)
+    monkeypatch.setattr(bot, "CONFIG_PATH", path)
+    monkeypatch.delenv("TOKEN", raising=False)
+    with pytest.raises(SystemExit, match="TOKEN is not set"):
+        bot.main()
+    assert path.read_text(encoding="utf-8") == "picture_storage_gb = 5\n"
+    assert "Made" not in capsys.readouterr().out
+
+
+def test_the_database_lives_in_the_birthdays_folder():
+    assert bot.DATABASE_PATH.parent.name == "birthdays"
+    assert bot.DATABASE_PATH.name == "users.db"
+    assert bot.DATABASE_PATH.parent.parent == bot.Path(bot.__file__).parent
+
+
+async def test_startup_makes_the_database_folder(tmp_path, monkeypatch):
+    path = tmp_path / "birthdays" / "users.db"
+    client = bot.DiscordBot(path)
+    await client._async_setup_hook()
+    monkeypatch.setattr(client.tree, "sync", AsyncMock(return_value=[]))
+    await client.setup_hook()
+    await client.close()
+    assert path.exists()
 
 
 def test_only_the_guilds_intent():

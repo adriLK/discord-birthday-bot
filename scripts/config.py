@@ -1,10 +1,13 @@
 """Settings read from config.toml."""
 
+import logging
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 GB = 1024**3
+
+logger = logging.getLogger("discord_bot.config")
 
 
 class ConfigError(Exception):
@@ -25,6 +28,38 @@ class Config:
     def picture_warning(self) -> int:
         """Bytes at which to start warning."""
         return self.picture_limit * self.warn_at_percent // 100
+
+
+def default_file() -> str:
+    """The text of a new config.toml. It is written from the defaults, so the two can't differ."""
+    defaults = Config()
+    return (
+        "# Settings for the bot. Restart the bot after changing this file.\n"
+        "# This file was made with the defaults. If you delete it, a new one is made.\n"
+        "\n"
+        "# The most space, in GB, that members' birthday pictures may use in total\n"
+        "# (1 GB is 1024 MB). When it's full, new pictures are refused until others are removed.\n"
+        f"picture_storage_gb = {defaults.picture_storage_gb:g}\n"
+        "\n"
+        "# Warn in the terminal once pictures use this percent of that space.\n"
+        f"warn_at_percent = {defaults.warn_at_percent}\n"
+    )
+
+
+def create_if_missing(path: Path) -> bool:
+    """
+    Write a config.toml with the defaults if there isn't one. True if it did.
+    A folder that can't be written to isn't a reason to stop: the defaults still apply.
+    """
+    try:
+        with path.open("x", encoding="utf-8") as file:  # "x" never overwrites.
+            file.write(default_file())
+    except FileExistsError:
+        return False
+    except OSError as error:
+        logger.warning("Couldn't create %s, so the defaults are used: %s", path.name, error)
+        return False
+    return True
 
 
 def _number(value: object) -> bool:

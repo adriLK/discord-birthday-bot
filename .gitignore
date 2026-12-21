@@ -149,3 +149,8 @@ cython_debug/
 
 # Log file
 discord.log
+# Bot settings, made on first run
+config.toml
+
+# The bot's data: the database and members' pictures
+/birthdays/

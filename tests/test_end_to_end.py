@@ -1,5 +1,6 @@
 """The real bot in a subprocess, talking to a fake Discord on localhost."""
 
+from conftest import put_picture
 import asyncio
 import re
 import sqlite3
@@ -12,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import fake_discord as fake
-from birthdays.store import Birthday, BirthdayStore, RoleGrant
+from scripts.store import Birthday, BirthdayStore, RoleGrant
 
 RUNNER = Path(__file__).with_name("run_bot.py")
 
@@ -84,9 +85,17 @@ class RunningBot:
         assert reply.get("flags", 0) & 64, "replies should be private"
         return reply["content"]
 
+    async def setting(self, key, *options, user=fake.OWNER, resolved=None) -> str:
+        data = {"name": "settings", "options": [option("setting", key), *options]}
+        if resolved:
+            data["resolved"] = resolved
+        reply = (await self.discord.interact(data, user))["data"]
+        assert reply.get("flags", 0) & 64, "replies should be private"
+        return reply["content"]
+
     async def choose_channel(self, channel_id, user=fake.OWNER) -> str:
         info = fake.channel(channel_id) | {"permissions": str(fake.ALL_PERMISSIONS)}
-        return await self.command(
+        return await self.setting(
             "channel",
             option("channel", channel_id, 7),
             user=user,
@@ -120,15 +129,16 @@ async def test_registration_meets_discords_rules(database):
     async with RunningBot(database) as bot:
         assert bot.discord.intents == 1
         commands = {c["name"]: c for c in bot.discord.commands}
-        assert set(commands) == {"test", "birthday"}
+        assert set(commands) == {"test", "birthday", "settings"}
 
         group = commands["birthday"]
         assert group["dm_permission"] is False or group["contexts"] == [0]
         names = {o["name"] for o in group["options"]}
         assert names == {
-            *("set", "show", "remove", "upcoming", "picture"),
-            *("channel", "timezone", "message", "preview", "embed", "role", "purge"),
+            *("set", "show", "remove", "upcoming", "picture", "copy"),
+            *("preview", "purge"),
         }
+        assert "settings" in commands
 
         def validate(node):
             assert re.fullmatch(r"[-_a-z0-9]{1,32}", node["name"])
@@ -159,11 +169,11 @@ async def test_every_command(database):
     async with RunningBot(database) as bot:
         assert "Manage Server" in await bot.choose_channel(fake.CHANNEL, user=fake.OTHER)
         zone = option("timezone", "Asia/Tokyo")
-        assert "Manage Server" in await bot.command("timezone", zone, user=fake.OTHER)
+        assert "Manage Server" in await bot.setting("timezone", zone, user=fake.OTHER)
 
         assert "can't post" in await bot.choose_channel(fake.PRIVATE)
         assert "will be announced" in await bot.choose_channel(fake.CHANNEL)
-        assert "Asia/Tokyo" in await bot.command("timezone", zone, user=fake.OWNER)
+        assert "Asia/Tokyo" in await bot.setting("timezone", zone, user=fake.OWNER)
 
         date = option("month", 2, 4), option("day", 29, 4)
         saved = await bot.command("set", *date)
@@ -191,14 +201,14 @@ async def test_every_command(database):
         assert "Traceback" not in bot.output, bot.output
 
 
-@pytest.mark.parametrize("command", ["set", "timezone"])
+@pytest.mark.parametrize("command", ["set", "settings"])
 async def test_autocomplete(database, command):
     async with RunningBot(database) as bot:
         typed = option("timezone", "toky") | {"focused": True}
-        data = {
-            "name": "birthday",
-            "options": [{"name": command, "type": 1, "options": [typed]}],
-        }
+        if command == "set":
+            data = {"name": "birthday", "options": [{"name": "set", "type": 1, "options": [typed]}]}
+        else:
+            data = {"name": "settings", "options": [option("setting", "timezone"), typed]}
         reply = await bot.discord.interact(data, fake.OWNER, kind=4)
         assert reply["type"] == 8
         assert reply["data"]["choices"][0]["value"] == "Asia/Tokyo"
@@ -211,7 +221,10 @@ async def test_posts_on_startup_and_not_again_after_restart(database):
         await bot.wait_for_posts(1)
         post = bot.discord.posts[0]
         assert post["channel_id"] == fake.CHANNEL
-        assert f"<@{fake.OTHER}>" in post["content"]
+        # The default message doesn't mention anyone, and is a card.
+        assert not post.get("content")
+        description = post["embeds"][0]["description"]
+        assert description.startswith("Today, ") and description.endswith("'s birthday! 🎂")
         mentions = post["allowed_mentions"]
         assert [str(user) for user in mentions["users"]] == [fake.OTHER]
         assert "everyone" not in mentions.get("parse", [])
@@ -227,7 +240,9 @@ async def test_belated_post_after_downtime(database):
     await seed(database, days_ago=2)
     async with RunningBot(database) as bot:
         await bot.wait_for_posts(1)
-        assert "belated" in bot.discord.posts[0]["content"]
+        description = bot.discord.posts[0]["embeds"][0]["description"]
+        assert " was " in description and description.endswith("'s birthday! 🎂")
+        assert not description.startswith("Today")
         assert await bot.ctrl_c() == 0
 
 
@@ -266,7 +281,7 @@ def label_rows(modal, *values):
 
 
 async def open_modal(bot, user=fake.OWNER):
-    data = {"name": "birthday", "options": [{"name": "message", "type": 1, "options": []}]}
+    data = {"name": "settings", "options": [option("setting", "message")]}
     reply = await bot.discord.interact(data, user)
     assert reply["type"] == 9
     assert len(reply["data"]["title"]) <= 45
@@ -276,32 +291,33 @@ async def open_modal(bot, user=fake.OWNER):
 async def test_message_popup_saves_and_resets(database):
     async with RunningBot(database) as bot:
         modal = await open_modal(bot)
-        assert "{user}" in modal["components"][0]["component"]["value"]
+        # Nothing is added until an admin adds it, and the default isn't shown.
+        assert [box["component"].get("value", "") for box in modal["components"]] == ["", ""]
         answers = label_rows(modal, "Yay {user} in {server}", "Late {name}")
         saved = await bot.discord.interact(answers, fake.OWNER, kind=5)
-        assert "custom" in saved["data"]["content"]
+        assert "**added**" in saved["data"]["content"]
 
         modal = await open_modal(bot)
         boxes = [label["component"]["value"] for label in modal["components"]]
         assert boxes == ["Yay {user} in {server}", "Late {name}"]
 
         saved = await bot.discord.interact(label_rows(modal, "", ""), fake.OWNER, kind=5)
-        assert "custom" not in saved["data"]["content"]
-        assert "belated" in (await open_modal(bot))["components"][1]["component"]["value"]
+        assert "**added**" not in saved["data"]["content"]
+        modal = await open_modal(bot)
+        assert [box["component"].get("value", "") for box in modal["components"]] == ["", ""]
         assert await bot.ctrl_c() == 0
         assert "Traceback" not in bot.output, bot.output
 
 
 async def test_preview_embed_and_popup_permissions(database):
     async with RunningBot(database) as bot:
-        assert "Manage Server" in await bot.command("message")
+        assert "Manage Server" in await bot.setting("message", user=fake.OTHER)
         assert "Manage Server" in await bot.command("preview")
-        enabled = option("enabled", True, 5)
-        assert "Manage Server" in await bot.command("embed", enabled)
+        assert "Manage Server" in await bot.setting("color", user=fake.OTHER)
 
         await bot.choose_channel(fake.CHANNEL)
         color = option("color", "#123456")
-        assert "card" in await bot.command("embed", enabled, color, user=fake.OWNER)
+        assert "#123456" in await bot.setting("color", color)
 
         data = {"name": "birthday", "options": [{"name": "preview", "type": 1, "options": []}]}
         preview = (await bot.discord.interact(data, fake.OWNER))["data"]
@@ -326,7 +342,7 @@ async def test_role_command(database):
         async def choose(role_id, user=fake.OWNER):
             found = next(r for r in fake.guild_data()["roles"] if r["id"] == role_id)
             resolved = {"roles": {role_id: found}}
-            return await bot.command(
+            return await bot.setting(
                 "role", option("role", role_id, 8), user=user, resolved=resolved
             )
 
@@ -334,7 +350,7 @@ async def test_role_command(database):
         assert "Administrator" in await choose(fake.ADMIN_ROLE)
         assert "integration" in await choose(fake.BOT_ROLE)
         assert "will be given" in await choose(fake.PARTY)
-        assert "off" in await bot.command("role", user=fake.OWNER)
+        assert "off" in await bot.setting("role", option("off", True, 5))
         assert await bot.ctrl_c() == 0
         assert "Traceback" not in bot.output, bot.output
 
@@ -343,7 +359,7 @@ async def test_custom_embed_is_announced_and_role_given_once(database):
     await seed(database)
     store = await BirthdayStore.open(database)
     await store.set_messages(int(fake.GUILD), "Party for {user} in {server}", None)
-    await store.set_embed(int(fake.GUILD), True, 0x654321)
+    await store.set_embed(int(fake.GUILD), 0x654321)
     await store.set_role(int(fake.GUILD), int(fake.PARTY))
     await store.close()
 
@@ -423,8 +439,8 @@ PICTURE = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
 
 async def seed_picture(database, allowed=True):
     store = await BirthdayStore.open(database)
-    await store.set_embed(int(fake.GUILD), True, 0x123456, allowed)
-    await store.set_picture(int(fake.GUILD), int(fake.OTHER), "birthday.png", PICTURE)
+    await store.set_embed(int(fake.GUILD), 0x123456, allowed)
+    await put_picture(store, int(fake.GUILD), int(fake.OTHER), "birthday.png", PICTURE)
     await store.close()
 
 
@@ -468,9 +484,7 @@ async def test_adding_a_picture_with_the_command(database):
         assert "hasn't turned on" in await bot.command("picture", file, resolved=resolved)
 
         allow = option("pictures", True, 5)
-        assert "/birthday picture" in await bot.command(
-            "embed", option("enabled", True, 5), allow, user=fake.OWNER
-        )
+        assert "/birthday picture" in await bot.setting("pictures", allow)
         assert "PNG picture" in await bot.command("picture", file, resolved=resolved)
         assert await bot.ctrl_c() == 0
 

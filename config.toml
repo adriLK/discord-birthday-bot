@@ -1,8 +1,0 @@
-# Settings for the bot. Restart the bot after changing this file.
-
-# The most space, in GB, that members' birthday pictures may use in total
-# (1 GB is 1024 MB). When it's full, new pictures are refused until others are removed.
-picture_storage_gb = 1
-
-# Warn in the terminal once pictures use this percent of that space.
-warn_at_percent = 80

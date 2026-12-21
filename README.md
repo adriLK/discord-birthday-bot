@@ -10,48 +10,55 @@ A Discord bot that saves members' birthdays and congratulates them at midnight i
 | `/birthday show [user]` | Everyone | Show a birthday. Time zones are only shown to their owner. |
 | `/birthday remove` | Everyone | Delete your birthday |
 | `/birthday upcoming` | Everyone | List the next 10 birthdays |
+| `/birthday copy server` | Everyone | Copy your own birthday, time zone and picture from another server you are in, replacing what you have saved here. The list only shows servers you are a member of. |
 | `/birthday picture [file]` | Everyone | Add or change your own birthday picture, if the server allows it. Leave empty to remove it. |
-| `/birthday channel channel` | Manage Server | Choose where announcements go |
-| `/birthday timezone timezone` | Manage Server | Set the server's default time zone |
-| `/birthday message` | Manage Server | Edit or reset the on-the-day and belated messages |
 | `/birthday preview [belated]` | Manage Server | Privately see the post, with yourself as the birthday person |
-| `/birthday embed enabled [color] [pictures]` | Manage Server | Post as a colored card with the person's avatar. Optionally let members add their own picture. |
 | `/birthday purge [user] [user_id]` | Manage Server | Erase everything saved about a person. Pick a current member, or paste the ID of someone who left. |
-| `/birthday role [role]` | Manage Server and Manage Roles | Choose the role for the day. Leave empty to turn it off. |
+| `/settings setting [value]` | Manage Server (the role also needs Manage Roles) | Change a server setting, chosen by name: announcement channel, time zone, birthday messages, card color, member pictures or birthday role. Give no value to see the current one. |
 | `/test` | Everyone | Check that the bot is working |
 
-Announcements are off until an admin runs `/birthday channel`.
+Announcements are off until an admin runs `/settings setting:Announcement channel channel:#birthdays`.
 
 ## Customizing messages
 
-`/birthday message` opens a pop-up with both messages filled in. Clear a box to reset it.
+Every announcement is a colored card with the person's avatar. It starts with a message that can't be edited:
+
+| When | Message |
+|---|---|
+| On the day | Today, December 20, is Ann's birthday! 🎂 |
+| Up to 3 days late | December 20 was Ann's birthday! 🎂 |
+
+`/settings setting:Birthday messages` opens a pop-up with a box for each. Whatever you type is added after that message, in a new paragraph, and never replaces it. Clear a box to add nothing. The date is the birthday itself, without a year.
 
 | Placeholder | Becomes |
 |---|---|
 | `{user}` | A mention that pings them |
 | `{name}` | Their display name, without a ping |
+| `{date}` | The birthday, such as December 20 |
 | `{server}` | The server's name |
 
-Only the birthday person can be pinged, so `@everyone` and role mentions in a message don't notify anyone.
+Capitalization doesn't matter, so `{Date}` works too.
 
-With the embed on, the message goes inside the card, and `{user}` also adds a mention above it, because mentions inside cards don't ping. Without Embed Links, the bot posts plain text.
+Only the birthday person can be pinged, so `@everyone` and role mentions in a message don't notify anyone. The messages above don't ping anyone. To ping the person, put `{user}` in your added text, which also adds a mention above the card, because mentions inside cards don't ping.
+
+`/settings setting:Card color color:#F47FFF` changes the card's color. Without Embed Links in the announcement channel the bot can't post a card, so it posts the same text without one.
 
 ## Birthday pictures
 
-An admin can let members add their own picture to their birthday card with `/birthday embed pictures:true`. It's off until then.
+An admin can let members add their own picture to their birthday card with `/settings setting:Member pictures pictures:true`. It's off until then.
 
 - A member adds theirs with `/birthday picture file:`, after saving their birthday. It must be a PNG, JPEG, GIF or WebP of up to 2 MB, and the bot checks the file really is one. Anyone can replace it, or remove it with `/birthday picture` and no file, at any time, even if the server later turns pictures off.
-- The picture shows at full width in that person's card on their birthday only. It isn't used in plain text posts, and it's kept only if the person's birthday is.
-- The bot keeps a copy in its database, so it keeps working even if the original message is deleted.
+- The picture shows at full width in that person's card on their birthday only. It's kept only as long as the person's birthday is.
+- The bot keeps its own copy as a file in `birthdays/pictures`, so it keeps working even if the original message is deleted. Files are named by server and person, like `pictures/<server id>/<user id>.png`.
 - The bot needs Attach Files in the announcement channel. Without it, cards post without pictures.
-- Total picture storage is capped by `picture_storage_gb` in `config.toml` (see Settings below). When it's full, a member who tries to add a picture is told there isn't enough storage space, and nothing is saved. Replacing your own picture counts only the difference.
+- Total picture storage is capped by `picture_storage_gb` in `config.toml` (see Settings below). When it's full, a member who tries to add a picture is told there isn't enough storage space, and nothing is saved. Replacing your own picture counts only the difference. Before refusing, the bot deletes pictures of people who have left their server (or whose server the bot left), the longest saved first, and only as many as needed. Their birthdays stay, and current members' pictures are never deleted this way.
 - Pictures aren't reviewed, so a member could pick something unsuitable for the channel. Only turn this on if you trust your members. `/birthday purge` removes a person's picture along with everything else about them, and turning the setting off stops all pictures from posting.
 - `/birthday preview` shows your own picture, if you have one.
 
 ## Birthday role
 
 - It's given from midnight to midnight in the person's time zone, checked every 15 minutes. It works without an announcement channel.
-- Each person gets at most one role day per year, and it's never belated. Changing or removing the birthday ends it.
+- Each person gets at most one role day per year, and it's never belated. Removing the birthday, or changing it to another date, ends the day and takes the role back at the next check; the new date doesn't start a second one until next year.
 - If the bot was offline when the day ended, it removes the role when it next starts.
 - The bot only removes roles that it gave. If a moderator takes one away, the bot doesn't give it back.
 - The bot needs Manage Roles, and its own role must be above the birthday role. If it loses either, it can't remove the role until that's fixed.
@@ -102,7 +109,7 @@ Press Ctrl+C in the bot's window to stop it. Python 3.12 or newer is required.
 
 ## Settings
 
-`config.toml`, next to `bot.py`, holds the bot owner's settings. Restart the bot after changing it. If the file is missing the defaults are used, and if it has a mistake the bot says what's wrong and doesn't start.
+`config.toml`, next to `bot.py`, holds the bot owner's settings. The bot makes it with the defaults the first time it runs, and git ignores it, so your changes stay yours. Restart the bot after changing it. Delete it to go back to the defaults. If it has a mistake the bot says what's wrong and doesn't start.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -113,7 +120,7 @@ The terminal shows the total at startup and after every picture added or removed
 
 ## Updating
 
-Stop the bot and start it again. If the database format changed, the bot first saves a copy beside it as `birthdays.v<old version>-<time>.db.bak`, then upgrades it.
+Stop the bot and start it again. If the database format changed, the bot first saves a copy beside it, in the `birthdays` folder, as `users.v<old version>-<time>.db.bak`, then upgrades it. Those backups hold the database only, not the picture files.
 
 Before going back to code from before the birthday role, turn the role off and wait for it to be removed, as the older code won't remove it.
 
@@ -128,7 +135,9 @@ No token or internet connection is needed. The end-to-end tests run the bot agai
 
 ## Data
 
-Everything is stored in `birthdays.db`, which git ignores. Back up that file to back up the bot. It holds Discord IDs, month and day, optional time zone, pictures members uploaded, when the birthday was saved, which years were announced or given a role, roles the bot has out, and each server's settings. It never holds a birth year.
+Everything is stored in the `birthdays` folder, which git ignores. The bot makes it if it's missing. Back up that whole folder to back up the bot: `users.db` holds Discord IDs, month and day, optional time zone, when the birthday was saved, which years were announced or given a role, roles the bot has out, each server's settings, and the name and size of each picture. The pictures themselves are files in `birthdays/pictures`. The bot never holds a birth year.
+
+When it starts, the bot deletes picture files that no saved picture refers to, such as leftovers from a crash, and warns about any saved picture whose file has gone missing. It only touches files in that folder named like the ones it makes.
 
 A member's birthday is kept if they leave the server, so it's still there if they rejoin.
 
@@ -138,21 +147,25 @@ A member's birthday is kept if they leave the server, so it's still there if the
 
 ```text
 bot.py                      startup and shutdown
-config.toml                 the owner's settings
+config.toml                 the owner's settings, made on first run
 run.bat                     starts the bot on Windows
 cogs/birthday.py            commands and the announcement timer
+cogs/settings.py            the /settings command
 cogs/template.py            /test
-birthdays/dates.py          date rules
-birthdays/zones.py          time zone search and lookup
-birthdays/store.py          SQLite storage
-birthdays/migrations.py     database upgrades and backups
-birthdays/config.py         reads config.toml
-birthdays/storage.py        picture storage readout and warnings
-birthdays/messages.py       placeholders and text rules
-birthdays/message_modal.py  the /birthday message pop-up
-birthdays/posts.py          builds posts and previews
-birthdays/role_rules.py     which roles are safe
-birthdays/role_manager.py   gives and removes the role
+scripts/dates.py          date rules
+scripts/zones.py          time zone search and lookup
+scripts/store.py          SQLite storage
+scripts/migrations.py     database upgrades and backups
+scripts/config.py         reads config.toml
+scripts/storage.py        picture storage readout and warnings
+scripts/picture_files.py   where picture files are kept
+scripts/messages.py       placeholders and text rules
+scripts/message_modal.py  the birthday messages pop-up
+scripts/posts.py          builds posts and previews
+scripts/role_rules.py     which roles are safe
+scripts/role_manager.py   gives and removes the role
+birthdays/users.db         the database, made on first run (not in git)
+birthdays/pictures/         members' pictures, one file each (not in git)
 tests/                      test suite and fake Discord
 ```
 

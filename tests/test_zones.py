@@ -1,6 +1,6 @@
 import pytest
 
-from birthdays import dates, zones
+from scripts import dates, zones
 
 
 def test_tzdata_is_installed():

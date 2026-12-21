@@ -7,7 +7,7 @@ import discord
 import pytest
 from discord import app_commands
 
-from birthdays.store import Birthday
+from scripts.store import Birthday
 from cogs import birthday as module
 
 GUILD, CHANNEL, USER = 10, 20, 30
@@ -70,7 +70,7 @@ def world(store):
         await store.save(Birthday(GUILD, user, m, d, zone, set_at))
 
     world.call, world.add, world.interaction = call, add, interaction
-    world.posts = lambda: [c.kwargs["content"] for c in world.channel.send.call_args_list]
+    world.posts = lambda: [c.kwargs["embed"].description for c in world.channel.send.call_args_list]
     return world
 
 
@@ -145,7 +145,7 @@ async def test_resaving_same_date_keeps_pending_catch_up(live):
     await live.add(12, 19)
     await live.call("set_birthday", month(12), 19, "Europe/London")
     await live.cog.check_birthdays()
-    assert "belated" in live.posts()[0]
+    assert " was user" in live.posts()[0]  # The belated wording.
 
 
 # /birthday show, remove, upcoming
@@ -215,40 +215,6 @@ async def test_upcoming_is_bounded(world):
     assert world.guild.fetch_member.await_count == module.UPCOMING_LOOKUPS
 
 
-# Admin commands
-
-
-async def test_channel_saved(world):
-    world.channel.permissions_for.return_value = discord.Permissions(
-        view_channel=True, send_messages=True
-    )
-    await world.call("set_channel", world.channel)
-    assert (await world.store.server(GUILD)).channel_id == CHANNEL
-
-
-@pytest.mark.parametrize("missing", ["view_channel", "send_messages"])
-async def test_channel_rejected_without_permission(world, missing):
-    allowed = discord.Permissions(view_channel=True, send_messages=True)
-    setattr(allowed, missing, False)
-    world.channel.permissions_for.return_value = allowed
-    assert "can't post" in await world.call("set_channel", world.channel)
-    assert (await world.store.server(GUILD)).channel_id is None
-
-
-async def test_server_timezone(world):
-    await world.call("set_timezone", "asia/tokyo")
-    assert (await world.store.server(GUILD)).timezone == "Asia/Tokyo"
-    assert "don't know" in await world.call("set_timezone", "nowhere")
-
-
-@pytest.mark.parametrize("command", ["set_channel", "set_timezone"])
-def test_admin_commands_require_manage_server(world, command):
-    check = getattr(world.cog, command).checks[0]
-    assert check(MagicMock(permissions=discord.Permissions(manage_guild=True)))
-    with pytest.raises(app_commands.MissingPermissions):
-        check(MagicMock(permissions=discord.Permissions.none()))
-
-
 async def test_errors_always_answer_the_user(world):
     i = world.interaction()
     await world.cog.cog_app_command_error(i, app_commands.AppCommandError("boom"))
@@ -285,7 +251,7 @@ async def test_posts_once(live):
     await live.add()
     for _ in range(5):
         await live.cog.check_birthdays()
-    assert live.posts() == [f"🎂 Happy birthday, <@{USER}>!"]
+    assert live.posts() == [f"Today, December 20, is user{USER}'s birthday! 🎂"]
 
 
 async def test_concurrent_checks_post_once(live):
@@ -362,7 +328,7 @@ async def test_downtime_gets_one_belated_post(live):
     await live.add(12, 18)
     await live.cog.check_birthdays()
     await live.cog.check_birthdays()
-    assert live.posts() == [f"🎂 Happy belated birthday, <@{USER}>!"]
+    assert live.posts() == [f"December 18 was user{USER}'s birthday! 🎂"]
 
 
 async def test_departed_member_is_skipped_but_can_rejoin(live):

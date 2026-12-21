@@ -2,7 +2,7 @@ import discord
 import pytest
 
 import guilds
-from birthdays import role_rules
+from scripts import role_rules
 from guilds import perms
 
 RISKY = sorted({name for name, on in role_rules.RISKY if on})

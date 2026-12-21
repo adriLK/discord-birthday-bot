@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from birthdays import dates, zones
+from scripts import dates, zones
 
 LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)
 

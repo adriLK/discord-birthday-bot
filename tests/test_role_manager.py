@@ -7,8 +7,8 @@ import discord
 import pytest
 
 import guilds
-from birthdays.role_manager import RoleManager
-from birthdays.store import Birthday, RoleGrant
+from scripts.role_manager import RoleManager
+from scripts.store import Birthday, RoleGrant
 
 GUILD, USER = 4004, 30
 LONG_AGO = datetime(2025, 1, 1, tzinfo=UTC)
@@ -498,3 +498,16 @@ async def test_remove_blanks_the_date(world):
     await world.store.remove(GUILD, USER)
     async with world.store._db.execute("SELECT month, day, ends_at FROM birthday_days") as c:
         assert await c.fetchall() == [(None, None, 0)]
+
+
+async def test_changing_the_birthday_takes_the_role_back_and_gives_no_second_day(world):
+    await world.born(12, 20)
+    await world.check("2026-12-20T09:00")
+    assert world.holds()
+    await world.store.save(Birthday(GUILD, USER, 12, 22, None, LONG_AGO))
+    await world.check("2026-12-20T09:15")
+    assert not world.holds()  # Taken back at the next check.
+    await world.check("2026-12-22T09:00")
+    assert not world.holds()  # The new date brings nothing: one role day a year.
+    await world.check("2027-12-22T09:00")
+    assert world.holds()  # Next year it works as usual.

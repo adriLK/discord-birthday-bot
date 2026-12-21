@@ -8,8 +8,8 @@ from datetime import datetime, time, timedelta
 import discord
 from discord.ext import commands
 
-from birthdays import dates, role_rules, zones
-from birthdays.store import BirthdayStore, RoleGrant
+from scripts import dates, role_rules, zones
+from scripts.store import BirthdayStore, RoleGrant
 
 logger = logging.getLogger("discord_bot.roles")
 

@@ -1,9 +1,10 @@
+from conftest import put_picture
 import logging
 
 import pytest
 
-from birthdays import storage
-from birthdays.config import GB, Config, ConfigError, load
+from scripts import storage
+from scripts.config import GB, Config, ConfigError, create_if_missing, default_file, load
 
 
 def write(tmp_path, text):
@@ -52,6 +53,31 @@ def test_bad_values_are_explained(tmp_path, text, mentions):
         load(write(tmp_path, text))
 
 
+def test_the_generated_file_holds_the_defaults(tmp_path):
+    assert load(write(tmp_path, default_file())) == Config()
+
+
+def test_a_missing_file_is_created_with_the_defaults(tmp_path):
+    path = tmp_path / "config.toml"
+    assert create_if_missing(path)
+    assert path.read_text(encoding="utf-8") == default_file()
+    assert "picture_storage_gb = 1\n" in default_file()
+    assert "warn_at_percent = 80\n" in default_file()
+
+
+def test_an_existing_file_is_never_overwritten(tmp_path):
+    path = write(tmp_path, "picture_storage_gb = 7\n")
+    assert not create_if_missing(path)
+    assert path.read_text(encoding="utf-8") == "picture_storage_gb = 7\n"
+
+
+def test_a_folder_that_cannot_be_written_does_not_stop_the_bot(tmp_path, caplog):
+    path = tmp_path / "no such folder" / "config.toml"
+    assert not create_if_missing(path)
+    assert "defaults are used" in caplog.text
+    assert load(path) == Config()
+
+
 def test_a_file_that_cannot_be_read_is_explained(tmp_path):
     with pytest.raises(ConfigError, match="Couldn't read"):
         load(tmp_path)  # A folder.
@@ -63,7 +89,7 @@ def usage(store, caplog):
 
     async def run(used, limit=1000, warn=80):
         if used:
-            await store.set_picture(1, 1, "a.png", b"x" * used)
+            await put_picture(store, 1, 1, "a.png", b"x" * used)
         config = Config(limit / GB, warn)
         caplog.clear()
         await storage.report(store, config)

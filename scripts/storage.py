@@ -2,8 +2,8 @@
 
 import logging
 
-from birthdays.config import Config
-from birthdays.store import BirthdayStore
+from scripts.config import Config
+from scripts.store import BirthdayStore
 
 logger = logging.getLogger("discord_bot.storage")
 

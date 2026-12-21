@@ -1,11 +1,12 @@
+from conftest import put_picture
 import asyncio
 import sqlite3
 from contextlib import closing
 
 import pytest
 
-from birthdays import migrations
-from birthdays.store import SCHEMA, BirthdayStore, Server
+from scripts import migrations
+from scripts.store import SCHEMA, BirthdayStore, Server
 
 # Exactly what the first release created. Don't update this when the schema changes.
 VERSION_0 = """
@@ -186,8 +187,8 @@ async def test_version_1_upgrades_and_keeps_its_settings(tmp_path):
     store = await BirthdayStore.open(path)
     try:
         server = await store.server(1)
-        assert (server.embed, server.embed_color, server.pictures) == (True, 255, False)
-        await store.set_picture(1, 2, "birthday.png", b"x")
+        assert (server.embed_color, server.pictures) == (255, False)
+        await put_picture(store, 1, 2, "birthday.png", b"x")
         assert await store.get_picture(1, 2) == ("birthday.png", b"x")
     finally:
         await store.close()
@@ -211,7 +212,70 @@ async def test_server_wide_pictures_are_dropped_and_the_rest_kept(tmp_path):
     columns = [row[1] for row in query(path, "PRAGMA table_info(servers)")]
     assert "embed_image" not in columns and "embed_upload" not in columns
     assert query(path, "SELECT 1 FROM sqlite_master WHERE name = 'embed_images'") == []
-    assert query(path, "SELECT guild_id, embed, embed_color, role_id, pictures FROM servers") == [
-        (1, 1, 255, 5, 0)
+    assert query(path, "SELECT guild_id, embed_color, role_id, pictures FROM servers") == [
+        (1, 255, 5, 0)
     ]
     assert len(query(path, "SELECT * FROM birthdays")) == 2
+
+
+async def test_the_embed_setting_is_dropped_and_the_rest_kept(tmp_path):
+    path = tmp_path / "birthdays.db"
+    at_version(path, 4)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("UPDATE servers SET embed = 0, embed_color = 255, message = 'Hi', pictures = 1")
+        db.commit()
+
+    await reopen(path)
+
+    columns = [row[1] for row in query(path, "PRAGMA table_info(servers)")]
+    assert "embed" not in columns
+    assert query(path, "SELECT guild_id, embed_color, message, pictures FROM servers") == [
+        (1, 255, "Hi", 1)
+    ]
+
+
+async def test_pictures_move_out_of_the_database_into_files(tmp_path):
+    path = tmp_path / "birthdays.db"
+    at_version(path, 5)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("INSERT INTO birthday_pictures VALUES (1, 2, 'birthday.png', x'89504e47')")
+        db.execute("INSERT INTO birthday_pictures VALUES (1, 3, 'birthday.gif', x'474946383961')")
+        db.execute("INSERT INTO birthday_pictures VALUES (9, 2, 'birthday.webp', x'52494646')")
+        db.commit()
+
+    store = await BirthdayStore.open(path)
+    try:
+        assert await store.get_picture(1, 2) == ("birthday.png", bytes.fromhex("89504e47"))
+        assert await store.get_picture(1, 3) == ("birthday.gif", bytes.fromhex("474946383961"))
+        assert await store.get_picture(9, 2) == ("birthday.webp", bytes.fromhex("52494646"))
+        assert await store.picture_totals() == (3, 4 + 6 + 4)
+    finally:
+        await store.close()
+
+    pictures = tmp_path / "pictures"
+    assert sorted(p.relative_to(pictures).as_posix() for p in pictures.rglob("*.*")) == [
+        "1/2.png", "1/3.gif", "9/2.webp",
+    ]
+    columns = [row[1] for row in query(path, "PRAGMA table_info(birthday_pictures)")]
+    assert columns == ["guild_id", "user_id", "filename", "size"]
+    # The backup is the database as it was, pictures included.
+    [backup] = backups(path)
+    assert backup.name.startswith("birthdays.v5-")
+    assert len(query(backup, "SELECT data FROM birthday_pictures")) == 3
+
+
+async def test_a_failed_picture_move_changes_nothing_in_the_database(tmp_path, monkeypatch):
+    path = tmp_path / "birthdays.db"
+    at_version(path, 5)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("INSERT INTO birthday_pictures VALUES (1, 2, 'birthday.png', x'89504e47')")
+        db.commit()
+
+    def fail(temp, final):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(migrations.picture_files, "finish", fail)
+    with pytest.raises(OSError):
+        await BirthdayStore.open(path)
+    assert query(path, "PRAGMA user_version") == [(5,)]
+    assert query(path, "SELECT data FROM birthday_pictures") == [(bytes.fromhex("89504e47"),)]

@@ -7,14 +7,39 @@ shipped. To change the schema, append a new one.
 
 import logging
 import sqlite3
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 
 import aiosqlite
 
+from scripts import picture_files
+
 logger = logging.getLogger("discord_bot.migrations")
 
-MIGRATIONS: tuple[tuple[str, ...], ...] = (
+# A step is SQL, or a function that is given the connection and the pictures folder.
+Step = str | Callable[[aiosqlite.Connection, Path], Awaitable[None]]
+
+
+async def _write_pictures_as_files(db: aiosqlite.Connection, pictures: Path) -> None:
+    """Migration 6: take each picture out of the database and save it as a file."""
+    async with db.execute("SELECT guild_id, user_id, filename FROM birthday_pictures") as cursor:
+        rows = await cursor.fetchall()
+    for guild_id, user_id, filename in rows:
+        # One at a time, so that all the pictures are never in memory together.
+        async with db.execute(
+            "SELECT data FROM birthday_pictures WHERE guild_id = ? AND user_id = ?",
+            (guild_id, user_id),
+        ) as cursor:
+            [data] = await cursor.fetchone()
+        final = picture_files.path_for(pictures, guild_id, user_id, filename)
+        temp = picture_files.write_unfinished(final, bytes(data))
+        picture_files.finish(temp, final)
+    if rows:
+        logger.info("Moved %d picture(s) out of the database into %s", len(rows), pictures)
+
+
+MIGRATIONS: tuple[tuple[Step, ...], ...] = (
     # 1: custom messages, embeds and the birthday role.
     (
         "ALTER TABLE servers ADD COLUMN message TEXT",  # NULL is the default wording
@@ -73,6 +98,16 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )
         """,
     ),
+    # 5: announcements are always cards, so there is no setting for it.
+    ("ALTER TABLE servers DROP COLUMN embed",),
+    # 6: pictures are files, so the database only keeps their names and sizes. The
+    # backup made before this upgrade still has them all, as it was.
+    (
+        "ALTER TABLE birthday_pictures ADD COLUMN size INTEGER NOT NULL DEFAULT 0",
+        "UPDATE birthday_pictures SET size = LENGTH(data)",
+        _write_pictures_as_files,
+        "ALTER TABLE birthday_pictures DROP COLUMN data",
+    ),
 )
 
 LATEST = len(MIGRATIONS)
@@ -108,8 +143,11 @@ async def prepare(db: aiosqlite.Connection, path: Path | str) -> None:
     logger.info("Backed up the database to %s before upgrading it", backup.name)
 
 
-async def upgrade(db: aiosqlite.Connection) -> None:
-    """Apply whatever is missing, as a single transaction."""
+async def upgrade(db: aiosqlite.Connection, pictures: Path) -> None:
+    """
+    Apply whatever is missing, as a single transaction. Files written along the way
+    can't be rolled back, but writing them again is harmless.
+    """
     if await schema_version(db) == LATEST:
         return
     await db.execute("BEGIN IMMEDIATE")
@@ -117,8 +155,11 @@ async def upgrade(db: aiosqlite.Connection) -> None:
         # Read again now that the lock is held, in case another process got here first.
         version = await schema_version(db)
         for statements in MIGRATIONS[version:]:
-            for statement in statements:
-                await db.execute(statement)
+            for step in statements:
+                if isinstance(step, str):
+                    await db.execute(step)
+                else:
+                    await step(db, pictures)
         await db.execute(f"PRAGMA user_version = {LATEST}")
         await db.execute("COMMIT")
     except BaseException:

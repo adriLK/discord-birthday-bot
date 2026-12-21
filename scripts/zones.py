@@ -40,6 +40,9 @@ def canonical(text: str) -> str | None:
     return _BY_LOWER.get(text.strip().lower().replace(" ", "_"))
 
 
+_reported: set[str] = set()
+
+
 def resolve(user_zone: str | None, server_zone: str | None) -> ZoneInfo:
     """User's zone, then the server's, then UTC."""
     for name in (user_zone, server_zone):
@@ -49,7 +52,9 @@ def resolve(user_zone: str | None, server_zone: str | None) -> ZoneInfo:
             return ZoneInfo(name)
         except (KeyError, ValueError):
             # A tzdata update can retire a name that was valid when it was saved.
-            logger.warning("Ignoring unknown stored time zone %r", name)
+            if name not in _reported:  # Once, not on every check.
+                _reported.add(name)
+                logger.warning("Ignoring unknown stored time zone %r", name)
     return ZoneInfo(DEFAULT)
 
 

@@ -1,5 +1,8 @@
 """SQLite storage."""
 
+import asyncio
+import logging
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -7,7 +10,9 @@ from typing import Self
 
 import aiosqlite
 
-from birthdays import migrations
+from scripts import migrations, picture_files
+
+logger = logging.getLogger("discord_bot.store")
 
 # The original tables. Every later change is in migrations.py.
 SCHEMA = """
@@ -25,7 +30,7 @@ CREATE TABLE IF NOT EXISTS birthdays (
     set_at   INTEGER NOT NULL,  -- Unix time, so past birthdays aren't announced
     PRIMARY KEY (guild_id, user_id)
 );
--- Separate from birthdays so that removing and re-adding can't repeat a post.
+-- Separate from scripts so that removing and re-adding can't repeat a post.
 CREATE TABLE IF NOT EXISTS announcements (
     guild_id INTEGER NOT NULL,
     user_id  INTEGER NOT NULL,
@@ -42,7 +47,6 @@ class Server:
     timezone: str = "UTC"
     message: str | None = None
     belated_message: str | None = None
-    embed: bool = False
     embed_color: int | None = None
     role_id: int | None = None
     pictures: bool = False  # Whether members may have a picture in their card
@@ -50,7 +54,7 @@ class Server:
 
 SERVER_COLUMNS = (
     "s.guild_id, s.channel_id, s.timezone, s.message, s.belated_message, "
-    "s.embed, s.embed_color, s.role_id, s.pictures"
+    "s.embed_color, s.role_id, s.pictures"
 )
 
 BIRTHDAY_COLUMNS = "b.guild_id, b.user_id, b.month, b.day, b.timezone, b.set_at"
@@ -66,6 +70,10 @@ class Birthday:
     set_at: datetime
 
 
+class NoBirthday(Exception):
+    """A picture was offered for someone whose birthday isn't saved (any more)."""
+
+
 @dataclass(frozen=True)
 class RoleGrant:
     guild_id: int
@@ -74,10 +82,9 @@ class RoleGrant:
 
 
 def _server(row: tuple) -> Server:
-    guild_id, channel_id, timezone, message, belated, embed, color, role_id, pictures = row
+    guild_id, channel_id, timezone, message, belated, color, role_id, pictures = row
     return Server(
-        guild_id, channel_id, timezone, message, belated, bool(embed), color, role_id,
-        bool(pictures),
+        guild_id, channel_id, timezone, message, belated, color, role_id, bool(pictures)
     )
 
 
@@ -87,24 +94,51 @@ def _birthday(row: tuple) -> Birthday:
 
 
 class BirthdayStore:
-    def __init__(self, connection: aiosqlite.Connection) -> None:
+    def __init__(
+        self,
+        connection: aiosqlite.Connection,
+        pictures: Path,
+        scratch: tempfile.TemporaryDirectory | None = None,
+    ) -> None:
         self._db = connection
+        self._pictures = pictures
+        self._scratch = scratch
+        # Saving and removing pictures touches a file and a row, which must agree.
+        self._picture_lock = asyncio.Lock()
 
     @classmethod
-    async def open(cls, path: Path | str) -> Self:
+    async def open(cls, path: Path | str, pictures: Path | None = None) -> Self:
+        """
+        Pictures are kept as files in a folder named pictures beside the database,
+        unless told otherwise. A database in memory gets a folder that is deleted
+        when the store is closed.
+        """
+        scratch = None
+        if pictures is None:
+            if str(path) == ":memory:":
+                scratch = tempfile.TemporaryDirectory(prefix="birthday-pictures-")
+                pictures = Path(scratch.name)
+            else:
+                pictures = Path(path).parent / "pictures"
         # Autocommit: every statement below is a complete transaction by itself.
         connection = await aiosqlite.connect(path, isolation_level=None)
         try:
             await migrations.prepare(connection, path)
             await connection.executescript(SCHEMA)
-            await migrations.upgrade(connection)
+            await migrations.upgrade(connection, pictures)
         except BaseException:
             await connection.close()  # An open connection keeps the process alive.
+            if scratch:
+                scratch.cleanup()
             raise
-        return cls(connection)
+        store = cls(connection, pictures, scratch)
+        await store.sweep_pictures()
+        return store
 
     async def close(self) -> None:
         await self._db.close()
+        if self._scratch:
+            self._scratch.cleanup()
 
     async def server(self, guild_id: int) -> Server:
         async with self._db.execute(
@@ -139,17 +173,17 @@ class BirthdayStore:
         )
 
     async def set_embed(
-        self, guild_id: int, enabled: bool, color: int | None, pictures: bool | None = None
+        self, guild_id: int, color: int | None, pictures: bool | None = None
     ) -> None:
-        """A color or pictures setting of None keeps the current one."""
+        """The card's color, and whether members may add pictures. None keeps a setting."""
         flag = None if pictures is None else int(pictures)
         await self._db.execute(
-            "INSERT INTO servers (guild_id, embed, embed_color, pictures) "
-            "VALUES (?, ?, ?, COALESCE(?, 0)) "
-            "ON CONFLICT (guild_id) DO UPDATE SET embed = excluded.embed, "
+            "INSERT INTO servers (guild_id, embed_color, pictures) "
+            "VALUES (?, ?, COALESCE(?, 0)) "
+            "ON CONFLICT (guild_id) DO UPDATE SET "
             "embed_color = COALESCE(excluded.embed_color, embed_color), "
             "pictures = CASE WHEN ? IS NULL THEN pictures ELSE ? END",
-            (guild_id, int(enabled), color, flag, flag, flag),
+            (guild_id, color, flag, flag, flag),
         )
 
     async def set_role(self, guild_id: int, role_id: int | None) -> None:
@@ -206,13 +240,13 @@ class BirthdayStore:
         with the birthday gone the next check does that.
         """
         found = False
-        for table in ("birthdays", "announcements", "birthday_days", "birthday_pictures"):
+        for table in ("birthdays", "announcements", "birthday_days"):
             async with self._db.execute(
                 f"DELETE FROM {table} WHERE guild_id = ? AND user_id = ?",
                 (guild_id, user_id),
             ) as cursor:
                 found = found or cursor.rowcount > 0
-        return found
+        return await self.remove_picture(guild_id, user_id) or found
 
     async def set_picture(
         self,
@@ -225,40 +259,130 @@ class BirthdayStore:
         """
         Save a picture, replacing the person's old one. With a limit, in bytes, it is
         saved only if all pictures would still fit, and False means they wouldn't.
-        This is one statement, so two uploads at once can't both squeeze in.
-        """
-        async with self._db.execute(
-            "INSERT OR REPLACE INTO birthday_pictures (guild_id, user_id, filename, data) "
-            "SELECT ?1, ?2, ?3, ?4 WHERE ?5 IS NULL OR ?5 >= LENGTH(?4) + ("
-            "  SELECT COALESCE(SUM(LENGTH(data)), 0) FROM birthday_pictures"
-            "  WHERE NOT (guild_id = ?1 AND user_id = ?2))",
-            (guild_id, user_id, filename, data, limit),
-        ) as cursor:
-            return cursor.rowcount > 0
+        The check and the save are one statement, so two uploads at once can't both
+        squeeze in. The filename's extension says what kind of picture it is.
 
-    async def get_picture(self, guild_id: int, user_id: int) -> tuple[str, bytes] | None:
-        """A person's picture as its file name and bytes."""
+        A picture belongs to a birthday. If the birthday is gone, perhaps removed while
+        the picture was downloading, nothing is saved and NoBirthday is raised.
+        """
+        final = picture_files.path_for(self._pictures, guild_id, user_id, filename)
+        async with self._picture_lock:
+            old = await self._picture_name(guild_id, user_id)
+            # The file goes down first, under a temporary name, so that a row is never
+            # saved for a picture that couldn't be written.
+            temp = await asyncio.to_thread(picture_files.write_unfinished, final, data)
+            saved = False
+            try:
+                async with self._db.execute(
+                    "INSERT OR REPLACE INTO birthday_pictures "
+                    "(guild_id, user_id, filename, size) "
+                    "SELECT ?1, ?2, ?3, ?4 WHERE "
+                    "EXISTS (SELECT 1 FROM birthdays WHERE guild_id = ?1 AND user_id = ?2) "
+                    "AND (?5 IS NULL OR ?5 >= ?4 + ("
+                    "  SELECT COALESCE(SUM(size), 0) FROM birthday_pictures"
+                    "  WHERE NOT (guild_id = ?1 AND user_id = ?2)))",
+                    (guild_id, user_id, filename, len(data), limit),
+                ) as cursor:
+                    saved = cursor.rowcount > 0
+                if saved:
+                    await asyncio.to_thread(picture_files.finish, temp, final)
+            except BaseException:
+                await asyncio.to_thread(picture_files.discard, temp)
+                if saved:  # The file couldn't be put in place, so don't claim it was.
+                    await self._db.execute(
+                        "DELETE FROM birthday_pictures WHERE guild_id = ? AND user_id = ?",
+                        (guild_id, user_id),
+                    )
+                raise
+            if not saved:
+                await asyncio.to_thread(picture_files.discard, temp)
+                if await self.get(guild_id, user_id) is None:
+                    raise NoBirthday
+                return False
+            if old and old != filename:
+                # A different kind of picture is a different file name.
+                other = picture_files.path_for(self._pictures, guild_id, user_id, old)
+                await asyncio.to_thread(picture_files.discard, other)
+            return True
+
+    async def _picture_name(self, guild_id: int, user_id: int) -> str | None:
         async with self._db.execute(
-            "SELECT filename, data FROM birthday_pictures WHERE guild_id = ? AND user_id = ?",
+            "SELECT filename FROM birthday_pictures WHERE guild_id = ? AND user_id = ?",
             (guild_id, user_id),
         ) as cursor:
             row = await cursor.fetchone()
-        return (row[0], bytes(row[1])) if row else None
+        return row[0] if row else None
+
+    async def get_picture(self, guild_id: int, user_id: int) -> tuple[str, bytes] | None:
+        """A person's picture as its file name and bytes. None if there's no file."""
+        filename = await self._picture_name(guild_id, user_id)
+        if filename is None:
+            return None
+        path = picture_files.path_for(self._pictures, guild_id, user_id, filename)
+        data = await asyncio.to_thread(picture_files.read, path)
+        if data is None:
+            logger.warning("The picture file for user %d in server %d is missing", user_id, guild_id)
+            return None
+        return filename, data
+
+    async def other_pictures(self, guild_id: int, user_id: int) -> list[tuple[int, int, int]]:
+        """
+        Everyone else's pictures as (server, user, bytes), the longest saved first.
+        Saving a picture again counts as saving it anew.
+        """
+        async with self._db.execute(
+            "SELECT guild_id, user_id, size FROM birthday_pictures "
+            "WHERE NOT (guild_id = ? AND user_id = ?) ORDER BY rowid",
+            (guild_id, user_id),
+        ) as cursor:
+            return list(await cursor.fetchall())
+
+    async def birthday_servers(self, user_id: int) -> list[int]:
+        """The servers where this person has saved a birthday."""
+        async with self._db.execute(
+            "SELECT guild_id FROM birthdays WHERE user_id = ? ORDER BY guild_id", (user_id,)
+        ) as cursor:
+            return [row[0] for row in await cursor.fetchall()]
 
     async def picture_totals(self) -> tuple[int, int]:
         """How many pictures are saved, and the bytes they take."""
         async with self._db.execute(
-            "SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM birthday_pictures"
+            "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM birthday_pictures"
         ) as cursor:
             count, size = await cursor.fetchone()
         return count, size
 
     async def remove_picture(self, guild_id: int, user_id: int) -> bool:
+        async with self._picture_lock:
+            filename = await self._picture_name(guild_id, user_id)
+            if filename is None:
+                return False
+            await self._db.execute(
+                "DELETE FROM birthday_pictures WHERE guild_id = ? AND user_id = ?",
+                (guild_id, user_id),
+            )
+            path = picture_files.path_for(self._pictures, guild_id, user_id, filename)
+            await asyncio.to_thread(picture_files.discard, path)
+            return True
+
+    async def sweep_pictures(self) -> None:
+        """Tidy up after a crash or hand-deleted files, and say what was found."""
         async with self._db.execute(
-            "DELETE FROM birthday_pictures WHERE guild_id = ? AND user_id = ?",
-            (guild_id, user_id),
+            "SELECT guild_id, user_id, filename FROM birthday_pictures"
         ) as cursor:
-            return cursor.rowcount > 0
+            keep = {
+                picture_files.path_for(self._pictures, *row) for row in await cursor.fetchall()
+            }
+        removed, missing = await asyncio.to_thread(picture_files.sweep, self._pictures, keep)
+        if removed:
+            logger.info("Deleted %d leftover picture file(s)", removed)
+        if missing:
+            logger.warning(
+                "%d saved picture(s) have no file in %s. They won't be posted; "
+                "the members can add them again.",
+                missing,
+                self._pictures,
+            )
 
     async def in_server(self, guild_id: int) -> list[Birthday]:
         async with self._db.execute(

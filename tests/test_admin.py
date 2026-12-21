@@ -1,4 +1,5 @@
-from datetime import UTC, datetime
+from conftest import put_picture
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -7,11 +8,12 @@ import pytest
 from discord import app_commands
 
 import guilds
-from birthdays import messages, posts
-from birthdays.config import GB, Config
-from birthdays.message_modal import MessageModal
-from birthdays.store import Birthday, Server
+from scripts import messages, posts
+from scripts.config import GB, Config
+from scripts.message_modal import MessageModal
+from scripts.store import Birthday, Server
 from cogs.birthday import BirthdayCog
+from cogs.settings import SETTINGS, SettingsCog
 
 GUILD, CHANNEL = 4004, 5005
 
@@ -20,6 +22,7 @@ GUILD, CHANNEL = 4004, 5005
 def admin(store):
     guild = guilds.make_guild()
     cog = BirthdayCog(MagicMock(), store)
+    settings = SettingsCog(MagicMock(), store)
 
     def interaction(top=guilds.HIGH, user_id=77, permissions=None, in_guild=None):
         g = in_guild or guild
@@ -40,8 +43,15 @@ def admin(store):
         await getattr(cog, command).callback(cog, i, *args)
         return i
 
+    async def setting(key, who=None, **options):
+        i = interaction(**(who or {}))
+        choice = app_commands.Choice(name=key, value=key)
+        await settings.settings.callback(settings, i, choice, **options)
+        return i
+
     return SimpleNamespace(
-        guild=guild, cog=cog, store=store, call=call, interaction=interaction
+        guild=guild, cog=cog, settings=settings, store=store, call=call,
+        setting=setting, interaction=interaction,
     )
 
 
@@ -58,30 +68,58 @@ def member(name="Ann"):
     return m
 
 
+DAY = date(2026, 12, 20)
+
+
 def build(server, guild=None, channel=None, belated=False):
-    return posts.build(server, guild or guilds.make_guild(), member(), channel, belated=belated)
+    return posts.build(
+        server, guild or guilds.make_guild(), member(), channel, belated=belated, day=DAY
+    )
 
 
-def test_plain_post():
-    assert build(Server(GUILD)) == {"content": "🎂 Happy birthday, <@77>!"}
-
-
-def test_belated_post():
-    assert "belated" in build(Server(GUILD), belated=True)["content"]
-
-
-def test_embed_post():
+def test_default_post_is_a_card_that_does_not_ping():
     guild = guilds.make_guild()
-    post = build(Server(GUILD, embed=True), guild, guild.get_channel(CHANNEL))
-    assert post["content"] == "<@77>"
-    assert post["embed"].description == "🎂 Happy birthday, <@77>!"
+    post = build(Server(GUILD), guild, guild.get_channel(CHANNEL))
+    assert set(post) == {"embed"}
+    assert post["embed"].description == "Today, December 20, is Ann's birthday! 🎂"
     assert post["embed"].color.value == posts.DEFAULT_COLOR
     assert post["embed"].thumbnail.url == "https://cdn.test/a.png"
 
 
+def test_belated_post():
+    post = build(Server(GUILD), belated=True)
+    assert post["embed"].description == "December 20 was Ann's birthday! 🎂"
+
+
+def test_custom_text_is_a_new_paragraph_after_the_default():
+    post = build(Server(GUILD, message="Cake in {server}!", belated_message="Sorry!"))
+    assert post["embed"].description == (
+        "Today, December 20, is Ann's birthday! 🎂\n\nCake in " + guilds.make_guild().name + "!"
+    )
+    late = build(Server(GUILD, message="Cake", belated_message="Sorry!"), belated=True)
+    assert late["embed"].description == "December 20 was Ann's birthday! 🎂\n\nSorry!"
+
+
+def test_the_date_follows_the_birthday_itself():
+    for day, text in ((date(2026, 2, 28), "February 28"), (date(2027, 9, 30), "September 30")):
+        post = posts.build(
+            Server(GUILD), guilds.make_guild(), member(), None, belated=True, day=day
+        )
+        assert post["embed"].description.startswith(text)
+
+
+def test_a_mention_is_added_above_the_card_when_the_text_has_user():
+    assert build(Server(GUILD, message="Hi {user}"))["content"] == "<@77>"
+    assert build(Server(GUILD, belated_message="Hi {User}"), belated=True)["content"] == "<@77>"
+
+
+def test_without_user_nobody_is_pinged():
+    assert "content" not in build(Server(GUILD, message="Happy day, {name}"))
+
+
 @pytest.mark.parametrize("color", [0, 0x123456])
 def test_embed_color(color):
-    assert build(Server(GUILD, embed=True, embed_color=color))["embed"].color.value == color
+    assert build(Server(GUILD, embed_color=color))["embed"].color.value == color
 
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"x" * 20
@@ -94,13 +132,13 @@ def uploading_guild():
 
 def build_with_picture(server, guild):
     return posts.build(
-        server, guild, member(), guild.get_channel(CHANNEL), belated=False,
+        server, guild, member(), guild.get_channel(CHANNEL), belated=False, day=DAY,
         picture=("birthday.png", PNG),
     )
 
 
 def test_embed_picture_is_attached():
-    post = build_with_picture(Server(GUILD, embed=True, pictures=True), uploading_guild())
+    post = build_with_picture(Server(GUILD, pictures=True), uploading_guild())
     assert post["embed"].image.url == "attachment://birthday.png"
     assert post["file"].filename == "birthday.png"
     assert post["file"].fp.read() == PNG
@@ -108,43 +146,40 @@ def test_embed_picture_is_attached():
 
 def test_picture_is_skipped_without_attach_files():
     guild = guilds.make_guild()  # The bot can't attach files here.
-    server = Server(GUILD, CHANNEL, embed=True, pictures=True)
+    server = Server(GUILD, CHANNEL, pictures=True)
     post = build_with_picture(server, guild)
     assert "file" not in post and not post["embed"].image
     assert "Attach Files" in posts.problems(server, guild, guild.get_channel(CHANNEL))[0]
 
 
-def test_picture_is_not_sent_as_plain_text():
-    assert set(build_with_picture(Server(GUILD, embed=False), uploading_guild())) == {"content"}
+def test_picture_is_dropped_with_the_plain_text_fallback():
+    # Attach Files but no Embed Links: the card can't show, so the post is plain text.
+    guild = guilds.make_guild(bot_permissions=guilds.perms(attach_files=True))
+    assert set(build_with_picture(Server(GUILD, pictures=True), guild)) == {"content"}
 
 
 def test_no_attach_files_warning_when_pictures_are_off():
     guild = guilds.make_guild()
-    server = Server(GUILD, CHANNEL, embed=True, pictures=False)
+    server = Server(GUILD, CHANNEL, pictures=False)
     assert posts.problems(server, guild, guild.get_channel(CHANNEL)) == []
 
 
 def test_embed_without_picture_has_no_image():
     guild = guilds.make_guild()
-    assert not build(Server(GUILD, embed=True), guild, guild.get_channel(CHANNEL))["embed"].image
+    assert not build(Server(GUILD), guild, guild.get_channel(CHANNEL))["embed"].image
 
 
-async def test_pictures_only_appear_in_cards_where_allowed(admin):
-    await admin.store.set_picture(GUILD, 77, "birthday.png", PNG)
+async def test_pictures_only_appear_where_the_server_allows_them(admin):
+    await put_picture(admin.store, GUILD, 77, "birthday.png", PNG)
     got = admin.cog.picture_for
-    assert await got(Server(GUILD, embed=True, pictures=True), 77) == ("birthday.png", PNG)
-    assert await got(Server(GUILD, embed=True, pictures=True), 78) is None
-    assert await got(Server(GUILD, embed=True, pictures=False), 77) is None
-    assert await got(Server(GUILD, embed=False, pictures=True), 77) is None
-
-
-def test_embed_without_user_placeholder_does_not_ping():
-    assert "content" not in build(Server(GUILD, embed=True, message="Happy day, {name}"))
+    assert await got(Server(GUILD, pictures=True), 77) == ("birthday.png", PNG)
+    assert await got(Server(GUILD, pictures=True), 78) is None
+    assert await got(Server(GUILD, pictures=False), 77) is None
 
 
 def test_embed_falls_back_without_permission():
     guild = guilds.make_guild(bot_permissions=guilds.perms(manage_roles=True))
-    post = build(Server(GUILD, embed=True), guild, guild.get_channel(CHANNEL))
+    post = build(Server(GUILD), guild, guild.get_channel(CHANNEL))
     assert list(post) == ["content"]
 
 
@@ -156,12 +191,12 @@ def test_problems():
     assert (
         "can't post" in posts.problems(Server(GUILD, 6006), guild, guild.get_channel(6006))[0]
     )
-    assert posts.problems(Server(GUILD, CHANNEL, embed=True), guild, channel) == []
+    assert posts.problems(Server(GUILD, CHANNEL), guild, channel) == []
 
     limited = guilds.make_guild(bot_permissions=guilds.perms(manage_roles=True))
     channel = limited.get_channel(CHANNEL)
     assert (
-        "Embed Links" in posts.problems(Server(GUILD, CHANNEL, embed=True), limited, channel)[0]
+        "Embed Links" in posts.problems(Server(GUILD, CHANNEL), limited, channel)[0]
     )
 
 
@@ -178,13 +213,13 @@ async def submit(admin, message, belated="", permissions=None):
 
 async def test_popup_is_prefilled(admin):
     await admin.store.set_messages(GUILD, "Custom {user}", None)
-    modal = (await admin.call("edit_messages")).response.send_modal.call_args.args[0]
+    modal = (await admin.setting("message")).response.send_modal.call_args.args[0]
     assert modal.message.default == "Custom {user}"
-    assert modal.belated.default == messages.DEFAULT_BELATED
+    assert modal.belated.default is None  # Nothing added yet, and the default isn't shown.
 
 
 async def test_save_both(admin):
-    assert "custom" in await submit(admin, "On {user}", "Late {user}")
+    assert "added" in await submit(admin, "On {user}", "Late {user}")
     server = await admin.store.server(GUILD)
     assert (server.message, server.belated_message) == ("On {user}", "Late {user}")
 
@@ -214,7 +249,22 @@ async def test_too_long_is_rejected(admin, box):
 
 async def test_warnings(admin):
     text = await submit(admin, "Happy birthday {nmae}")
-    assert "{nmae}" in text and "won't be pinged" in text
+    assert "{nmae}" in text and "Add `{user}`" in text
+
+
+async def test_no_ping_hint_when_user_is_used(admin):
+    assert "Add `{user}`" not in await submit(admin, "Hello {User}")
+
+
+async def test_no_hint_or_added_text_when_both_boxes_are_empty(admin):
+    text = await submit(admin, "", "")
+    assert "**none**" in text and "Add `{user}`" not in text
+
+
+async def test_length_counts_the_default_message_too(admin):
+    # Ten of these fill 2000 characters alone, so there's no room left for the default.
+    assert "Not saved" not in await submit(admin, "{server}" * 9)
+    assert "Not saved" in await submit(admin, "{server}" * 10)
 
 
 async def test_many_unknown_placeholders_still_fit_in_a_reply(admin):
@@ -251,21 +301,51 @@ async def test_preview_records_nothing(admin):
 async def test_preview_matches_the_settings(admin):
     await admin.store.set_channel(GUILD, CHANNEL)
     await admin.store.set_messages(GUILD, "On {name}", "Late {name}")
-    await admin.store.set_embed(GUILD, True, 0x123456)
-    for belated, expected in ((False, "On Ann"), (True, "Late Ann")):
+    await admin.store.set_embed(GUILD, 0x123456)
+    for belated, ends in ((False, "birthday! 🎂\n\nOn Ann"), (True, "birthday! 🎂\n\nLate Ann")):
         sent = (await admin.call("preview", belated)).response.send_message.call_args.kwargs
-        assert sent["embed"].description == expected
+        assert sent["embed"].description.endswith(ends)
         assert sent["embed"].color.value == 0x123456
+
+
+async def test_preview_dates_come_from_the_clock_and_the_server_zone(admin):
+    # 23:30 UTC on the 19th is already the 20th in Tokyo.
+    clock = lambda: datetime(2026, 12, 19, 23, 30, tzinfo=UTC)  # noqa: E731
+    cog = BirthdayCog(MagicMock(), admin.store, clock=clock)
+    await admin.store.set_timezone(GUILD, "Asia/Tokyo")
+    for belated, expected in ((False, "Today, December 20, is"), (True, "December 19 was")):
+        i = admin.interaction()
+        await cog.preview.callback(cog, i, belated)
+        description = i.response.send_message.call_args.kwargs["embed"].description
+        assert description.startswith(expected)
 
 
 # /birthday embed
 
 
-async def test_embed_on_then_off_keeps_color(admin):
-    await admin.call("set_embed", True, "#123456")
-    await admin.call("set_embed", False, None)
+async def test_changing_pictures_keeps_the_color(admin):
+    await admin.setting("color", color="#123456")
+    await admin.setting("pictures", pictures=True)
     server = await admin.store.server(GUILD)
-    assert (server.embed, server.embed_color) == (False, 0x123456)
+    assert (server.embed_color, server.pictures) == (0x123456, True)
+
+
+async def test_giving_no_value_shows_the_setting_and_changes_nothing(admin):
+    assert "#F47FFF" in said(await admin.setting("color"))
+    assert "can't add" in said(await admin.setting("pictures"))
+    assert "No announcement channel" in said(await admin.setting("channel"))
+    assert "UTC" in said(await admin.setting("timezone"))
+    assert "no birthday role" in said(await admin.setting("role"))
+    assert await admin.store.server(GUILD) == Server(GUILD)
+    await admin.setting("color", color="#123456")
+    await admin.setting("pictures", pictures=True)
+    assert "#123456" in said(await admin.setting("color"))
+    assert "/birthday picture" in said(await admin.setting("pictures"))
+
+
+def test_there_is_no_setting_for_plain_text(admin):
+    assert "plain" not in " ".join(label.lower() for label, _ in SETTINGS.values())
+    assert [p.name for p in admin.settings.settings.parameters][0] == "setting"
 
 
 def attachment(data=PNG, size=None):
@@ -275,7 +355,7 @@ def attachment(data=PNG, size=None):
 async def with_birthday(admin, user_id=77, pictures=True):
     saved = datetime(2026, 1, 1, tzinfo=UTC)
     await admin.store.save(Birthday(GUILD, user_id, 5, 5, None, saved))
-    await admin.store.set_embed(GUILD, True, None, pictures)
+    await admin.store.set_embed(GUILD, None, pictures)
 
 
 def followup(interaction):
@@ -284,10 +364,10 @@ def followup(interaction):
 
 async def test_pictures_setting_is_off_by_default_and_kept(admin):
     assert (await admin.store.server(GUILD)).pictures is False
-    assert "/birthday picture" in said(await admin.call("set_embed", True, None, True))
-    await admin.call("set_embed", False, "#123456")  # Leaving it out keeps it.
+    assert "/birthday picture" in said(await admin.setting("pictures", pictures=True))
+    await admin.setting("color", color="#123456")  # Another setting keeps it.
     assert (await admin.store.server(GUILD)).pictures is True
-    assert "can't add" in said(await admin.call("set_embed", True, None, False))
+    assert "can't add" in said(await admin.setting("pictures", pictures=False))
     assert (await admin.store.server(GUILD)).pictures is False
 
 
@@ -310,7 +390,7 @@ async def test_picture_can_be_replaced(admin):
 async def test_pictures_belong_to_the_person(admin):
     await with_birthday(admin, 77)
     await with_birthday(admin, 78)
-    await admin.store.set_picture(GUILD, 78, "birthday.png", b"theirs")
+    await put_picture(admin.store, GUILD, 78, "birthday.png", b"theirs")
     await admin.call("picture", attachment())
     assert await admin.store.get_picture(GUILD, 78) == ("birthday.png", b"theirs")
     await admin.call("picture", None)
@@ -325,14 +405,14 @@ async def test_picture_needs_the_server_to_allow_it(admin):
 
 
 async def test_picture_needs_a_birthday(admin):
-    await admin.store.set_embed(GUILD, True, None, True)
+    await admin.store.set_embed(GUILD, None, True)
     assert "Save your birthday first" in said(await admin.call("picture", attachment()))
 
 
 async def test_picture_can_be_removed_even_when_pictures_are_off(admin):
     await with_birthday(admin)
     await admin.call("picture", attachment())
-    await admin.store.set_embed(GUILD, True, None, False)
+    await admin.store.set_embed(GUILD, None, False)
     assert "Removed" in said(await admin.call("picture", None))
     assert "don't have" in said(await admin.call("picture", None))
 
@@ -377,7 +457,7 @@ def cog_with_room_for(admin, nbytes):
 
 async def test_picture_is_refused_when_there_is_no_storage_space(admin):
     await with_birthday(admin)
-    await admin.store.set_picture(GUILD, 99, "birthday.png", b"x" * 80)
+    await put_picture(admin.store, GUILD, 99, "birthday.png", b"x" * 80)
     cog = cog_with_room_for(admin, 100)  # 20 bytes left, and the picture needs 28.
     i = admin.interaction()
     await cog.picture.callback(cog, i, attachment())
@@ -388,7 +468,7 @@ async def test_picture_is_refused_when_there_is_no_storage_space(admin):
 
 async def test_picture_that_fits_is_saved_when_space_is_tight(admin):
     await with_birthday(admin)
-    await admin.store.set_picture(GUILD, 99, "birthday.png", b"x" * 80)
+    await put_picture(admin.store, GUILD, 99, "birthday.png", b"x" * 80)
     cog = cog_with_room_for(admin, 100)
     small = b"\x89PNG\r\n\x1a\n" + b"x" * 5  # 13 bytes.
     i = admin.interaction()
@@ -399,7 +479,7 @@ async def test_picture_that_fits_is_saved_when_space_is_tight(admin):
 
 async def test_replacing_your_picture_when_full_is_allowed_if_it_fits(admin):
     await with_birthday(admin)
-    await admin.store.set_picture(GUILD, 77, "birthday.png", b"x" * 90)
+    await put_picture(admin.store, GUILD, 77, "birthday.png", b"x" * 90)
     cog = cog_with_room_for(admin, 100)
     i = admin.interaction()
     await cog.picture.callback(cog, i, attachment())  # 28 bytes replace 90.
@@ -408,8 +488,8 @@ async def test_replacing_your_picture_when_full_is_allowed_if_it_fits(admin):
 
 async def test_a_refused_replacement_keeps_the_old_picture_and_says_why(admin):
     await with_birthday(admin)
-    await admin.store.set_picture(GUILD, 77, "birthday.png", b"old")
-    await admin.store.set_picture(GUILD, 99, "birthday.png", b"x" * 90)
+    await put_picture(admin.store, GUILD, 77, "birthday.png", b"old")
+    await put_picture(admin.store, GUILD, 99, "birthday.png", b"x" * 90)
     cog = cog_with_room_for(admin, 100)
     i = admin.interaction()
     await cog.picture.callback(cog, i, attachment())
@@ -417,15 +497,9 @@ async def test_a_refused_replacement_keeps_the_old_picture_and_says_why(admin):
     assert await admin.store.get_picture(GUILD, 77) == ("birthday.png", b"old")
 
 
-async def test_picture_warns_when_cards_are_off(admin):
-    await with_birthday(admin)
-    await admin.store.set_embed(GUILD, False, None, True)
-    assert "Cards are off" in followup(await admin.call("picture", attachment()))
-
-
 async def test_purge_removes_the_picture(admin):
     await with_birthday(admin, 9)
-    await admin.store.set_picture(GUILD, 9, "birthday.png", PNG)
+    await put_picture(admin.store, GUILD, 9, "birthday.png", PNG)
     await admin.call("purge", MagicMock(id=9, mention="<@9>"))
     assert await admin.store.get_picture(GUILD, 9) is None
 
@@ -445,13 +519,13 @@ def test_pictures_are_recognised_by_content(data, extension):
 
 
 async def test_embed_color_can_be_changed(admin):
-    await admin.call("set_embed", True, "#123456")
-    await admin.call("set_embed", True, "#654321")
+    await admin.setting("color", color="#123456")
+    await admin.setting("color", color="#654321")
     assert (await admin.store.server(GUILD)).embed_color == 0x654321
 
 
 async def test_bad_color_changes_nothing(admin):
-    assert "hex" in said(await admin.call("set_embed", True, "pink"))
+    assert "hex" in said(await admin.setting("color", color="pink"))
     assert await admin.store.server(GUILD) == Server(GUILD)
 
 
@@ -460,7 +534,7 @@ async def test_bad_color_changes_nothing(admin):
 
 async def choose(admin, role_id, guild=None, **who):
     guild = guild or admin.guild
-    return said(await admin.call("set_role", guild.get_role(role_id), in_guild=guild, **who))
+    return said(await admin.setting("role", who={**who, "in_guild": guild}, role=guild.get_role(role_id)))
 
 
 async def test_safe_role_is_saved(admin):
@@ -502,7 +576,7 @@ async def test_role_access_warning(admin):
 
 async def test_role_off(admin):
     await admin.store.set_role(GUILD, guilds.PARTY)
-    assert "off" in said(await admin.call("set_role", None))
+    assert "off" in said(await admin.setting("role", off=True))
     assert (await admin.store.server(GUILD)).role_id is None
 
 
@@ -512,7 +586,7 @@ async def test_role_off(admin):
 async def test_purge_erases_everything_about_a_user(admin):
     from datetime import UTC, date, datetime
 
-    from birthdays.store import Birthday
+    from scripts.store import Birthday
 
     saved, day = datetime(2026, 1, 1, tzinfo=UTC), date(2026, 5, 5)
     mine, other = Birthday(GUILD, 9, 5, 5, None, saved), Birthday(GUILD, 10, 5, 5, None, saved)
@@ -548,20 +622,81 @@ async def test_purge_rejects_a_bad_id(admin, text):
 # Permissions
 
 
-@pytest.mark.parametrize("command", ["edit_messages", "preview", "set_embed", "set_role", "purge"])
+@pytest.mark.parametrize("command", ["preview", "purge"])
 def test_manage_server_is_required(admin, command):
     check = getattr(admin.cog, command).checks[0]
     with pytest.raises(app_commands.MissingPermissions):
         check(MagicMock(permissions=discord.Permissions(manage_roles=True)))
 
 
-def test_role_also_requires_manage_roles(admin):
-    check = admin.cog.set_role.checks[0]
-    with pytest.raises(app_commands.MissingPermissions):
-        check(MagicMock(permissions=discord.Permissions(manage_guild=True)))
-    assert check(
-        MagicMock(permissions=discord.Permissions(manage_guild=True, manage_roles=True))
+@pytest.mark.parametrize("key", list(SETTINGS))
+async def test_every_setting_needs_manage_server(admin, key):
+    nothing = discord.Permissions(manage_roles=True)
+    i = await admin.setting(key, who={"permissions": nothing})
+    assert "Manage Server" in said(i)
+    assert await admin.store.server(GUILD) == Server(GUILD)
+
+
+async def test_the_role_also_needs_manage_roles(admin):
+    only_server = discord.Permissions(manage_guild=True)
+    i = await admin.setting(
+        "role", who={"permissions": only_server}, role=admin.guild.get_role(guilds.PARTY)
     )
+    assert "need the Manage Roles permission" in said(i)
+    assert (await admin.store.server(GUILD)).role_id is None
+    i = await admin.setting("role", who={"permissions": discord.Permissions.none()})
+    assert "Manage Server and Manage Roles" in said(i)
+    both = discord.Permissions(manage_guild=True, manage_roles=True)
+    i = await admin.setting(
+        "role", who={"permissions": both}, role=admin.guild.get_role(guilds.PARTY)
+    )
+    assert "will be given" in said(i)
+
+
+async def test_options_for_another_setting_are_refused(admin):
+    text = said(await admin.setting("channel", color="#123456"))
+    assert "doesn't use `color`" in text
+    text = said(await admin.setting("role", pictures=True, off=True))
+    assert "`pictures`" in text
+    assert await admin.store.server(GUILD) == Server(GUILD)
+
+
+async def test_role_and_off_together_are_refused(admin):
+    text = said(await admin.setting("role", role=admin.guild.get_role(guilds.PARTY), off=True))
+    assert "not both" in text
+    assert (await admin.store.server(GUILD)).role_id is None
+
+
+# Channel and time zone
+
+
+def channel_with(**allowed):
+    channel = MagicMock(id=CHANNEL, mention=f"<#{CHANNEL}>")
+    channel.permissions_for.return_value = discord.Permissions(**allowed)
+    return channel
+
+
+async def test_channel_saved(admin):
+    channel = channel_with(view_channel=True, send_messages=True)
+    assert "will be announced" in said(await admin.setting("channel", channel=channel))
+    assert (await admin.store.server(GUILD)).channel_id == CHANNEL
+    assert f"<#{CHANNEL}>" in said(await admin.setting("channel"))
+
+
+@pytest.mark.parametrize("missing", ["view_channel", "send_messages"])
+async def test_channel_rejected_without_permission(admin, missing):
+    allowed = {"view_channel": True, "send_messages": True, missing: False}
+    text = said(await admin.setting("channel", channel=channel_with(**allowed)))
+    assert "can't post" in text
+    assert (await admin.store.server(GUILD)).channel_id is None
+
+
+async def test_server_timezone(admin):
+    await admin.setting("timezone", timezone="asia/tokyo")
+    assert (await admin.store.server(GUILD)).timezone == "Asia/Tokyo"
+    assert "Asia/Tokyo" in said(await admin.setting("timezone"))
+    assert "don't know" in said(await admin.setting("timezone", timezone="nowhere"))
+    assert (await admin.store.server(GUILD)).timezone == "Asia/Tokyo"
 
 
 async def test_error_names_both_permissions(admin):
