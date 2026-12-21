@@ -145,6 +145,7 @@ cython_debug/
 # SQLITE database
 *.db
 *.db-journal
+*.db.bak
 
 # Log file
 discord.log

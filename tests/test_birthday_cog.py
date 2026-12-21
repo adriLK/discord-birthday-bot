@@ -26,6 +26,10 @@ def forbidden():
     return discord.Forbidden(MagicMock(status=403, reason="Forbidden"), "Missing Access")
 
 
+def fake_member(user_id):
+    return MagicMock(id=user_id, mention=f"<@{user_id}>", display_name=f"user{user_id}")
+
+
 def month(value):
     return app_commands.Choice(name="month", value=value)
 
@@ -36,9 +40,10 @@ def world(store):
     world.channel = MagicMock(id=CHANNEL, mention=f"<#{CHANNEL}>", send=AsyncMock())
 
     async def fetch_member(user_id):
-        return MagicMock(id=user_id, mention=f"<@{user_id}>")
+        return fake_member(user_id)
 
     world.guild = MagicMock(id=GUILD, unavailable=False)
+    world.guild.name = "Test Server"
     world.guild.get_channel.return_value = world.channel
     world.guild.fetch_member = AsyncMock(side_effect=fetch_member)
     world.bot = MagicMock(wait_until_ready=AsyncMock())
@@ -65,7 +70,7 @@ def world(store):
         await store.save(Birthday(GUILD, user, m, d, zone, set_at))
 
     world.call, world.add, world.interaction = call, add, interaction
-    world.posts = lambda: [c.args[0] for c in world.channel.send.call_args_list]
+    world.posts = lambda: [c.kwargs["content"] for c in world.channel.send.call_args_list]
     return world
 
 
@@ -424,7 +429,7 @@ async def test_shutdown_waits_for_a_send_in_progress(live):
 
     live.channel.send.side_effect = slow_send
     check = asyncio.create_task(live.cog.check_birthdays())
-    await sending.wait()
+    await asyncio.wait_for(sending.wait(), 5)  # Fail rather than hang.
     unload = asyncio.create_task(live.cog.cog_unload())
     await asyncio.sleep(0.05)
     assert not unload.done()
@@ -489,7 +494,7 @@ async def test_change_during_a_check_is_respected(live, change):
             await live.add(6, 1)
         else:
             await live.add(zone="Etc/GMT-14")
-        return MagicMock(id=user_id, mention=f"<@{user_id}>")
+        return fake_member(user_id)
 
     live.guild.fetch_member.side_effect = user_acts_during_lookup
     await live.cog.check_birthdays()
@@ -501,7 +506,7 @@ async def test_channel_change_during_a_check_is_respected(live):
 
     async def admin_acts_during_lookup(user_id):
         await live.store.set_channel(GUILD, 999)
-        return MagicMock(id=user_id, mention=f"<@{user_id}>")
+        return fake_member(user_id)
 
     live.guild.fetch_member.side_effect = admin_acts_during_lookup
     await live.cog.check_birthdays()

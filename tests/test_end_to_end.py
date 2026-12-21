@@ -2,15 +2,17 @@
 
 import asyncio
 import re
+import sqlite3
 import subprocess
 import sys
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 import fake_discord as fake
-from birthdays.store import Birthday, BirthdayStore
+from birthdays.store import Birthday, BirthdayStore, RoleGrant
 
 RUNNER = Path(__file__).with_name("run_bot.py")
 
@@ -123,7 +125,10 @@ async def test_registration_meets_discords_rules(database):
         group = commands["birthday"]
         assert group["dm_permission"] is False or group["contexts"] == [0]
         names = {o["name"] for o in group["options"]}
-        assert names == {"set", "show", "remove", "upcoming", "channel", "timezone"}
+        assert names == {
+            *("set", "show", "remove", "upcoming", "picture"),
+            *("channel", "timezone", "message", "preview", "embed", "role", "purge"),
+        }
 
         def validate(node):
             assert re.fullmatch(r"[-_a-z0-9]{1,32}", node["name"])
@@ -138,6 +143,15 @@ async def test_registration_meets_discords_rules(database):
 
         for command in commands.values():
             validate(command)
+
+        def size(node):
+            own = len(node["name"]) + len(node["description"])
+            choices = sum(
+                len(c["name"]) + len(str(c["value"])) for c in node.get("choices") or []
+            )
+            return own + choices + sum(size(child) for child in node.get("options") or [])
+
+        assert size(group) <= 8000, "Discord's limit for one command and its subcommands"
         assert await bot.ctrl_c() == 0
 
 
@@ -238,3 +252,231 @@ async def test_ctrl_c_during_a_send_neither_loses_nor_repeats_it(database):
         await asyncio.sleep(1)
         assert restarted.discord.posts == []
         assert await restarted.ctrl_c() == 0
+
+
+def label_rows(modal, *values):
+    rows = []
+    for label, value in zip(modal["components"], values, strict=True):
+        assert label["type"] == 18 and len(label["label"]) <= 45
+        assert len(label["description"]) <= 100
+        box = label["component"]
+        answer = {"type": 4, "id": 2, "custom_id": box["custom_id"], "value": value}
+        rows.append({"type": 18, "id": 1, "component": answer})
+    return {"custom_id": modal["custom_id"], "components": rows}
+
+
+async def open_modal(bot, user=fake.OWNER):
+    data = {"name": "birthday", "options": [{"name": "message", "type": 1, "options": []}]}
+    reply = await bot.discord.interact(data, user)
+    assert reply["type"] == 9
+    assert len(reply["data"]["title"]) <= 45
+    return reply["data"]
+
+
+async def test_message_popup_saves_and_resets(database):
+    async with RunningBot(database) as bot:
+        modal = await open_modal(bot)
+        assert "{user}" in modal["components"][0]["component"]["value"]
+        answers = label_rows(modal, "Yay {user} in {server}", "Late {name}")
+        saved = await bot.discord.interact(answers, fake.OWNER, kind=5)
+        assert "custom" in saved["data"]["content"]
+
+        modal = await open_modal(bot)
+        boxes = [label["component"]["value"] for label in modal["components"]]
+        assert boxes == ["Yay {user} in {server}", "Late {name}"]
+
+        saved = await bot.discord.interact(label_rows(modal, "", ""), fake.OWNER, kind=5)
+        assert "custom" not in saved["data"]["content"]
+        assert "belated" in (await open_modal(bot))["components"][1]["component"]["value"]
+        assert await bot.ctrl_c() == 0
+        assert "Traceback" not in bot.output, bot.output
+
+
+async def test_preview_embed_and_popup_permissions(database):
+    async with RunningBot(database) as bot:
+        assert "Manage Server" in await bot.command("message")
+        assert "Manage Server" in await bot.command("preview")
+        enabled = option("enabled", True, 5)
+        assert "Manage Server" in await bot.command("embed", enabled)
+
+        await bot.choose_channel(fake.CHANNEL)
+        color = option("color", "#123456")
+        assert "card" in await bot.command("embed", enabled, color, user=fake.OWNER)
+
+        data = {"name": "birthday", "options": [{"name": "preview", "type": 1, "options": []}]}
+        preview = (await bot.discord.interact(data, fake.OWNER))["data"]
+        assert preview["flags"] & 64
+        assert preview["embeds"][0]["color"] == 0x123456
+        assert preview["allowed_mentions"] == {"parse": [], "replied_user": False} or (
+            preview["allowed_mentions"]["parse"] == []
+        )
+        for _ in range(50):
+            if bot.discord.followups:
+                break
+            await asyncio.sleep(0.1)
+        assert bot.discord.followups[0]["flags"] & 64
+        assert bot.discord.posts == []
+        assert await bot.ctrl_c() == 0
+        assert "Traceback" not in bot.output, bot.output
+
+
+async def test_role_command(database):
+    async with RunningBot(database) as bot:
+
+        async def choose(role_id, user=fake.OWNER):
+            found = next(r for r in fake.guild_data()["roles"] if r["id"] == role_id)
+            resolved = {"roles": {role_id: found}}
+            return await bot.command(
+                "role", option("role", role_id, 8), user=user, resolved=resolved
+            )
+
+        assert "Manage Server and Manage Roles" in await choose(fake.PARTY, user=fake.OTHER)
+        assert "Administrator" in await choose(fake.ADMIN_ROLE)
+        assert "integration" in await choose(fake.BOT_ROLE)
+        assert "will be given" in await choose(fake.PARTY)
+        assert "off" in await bot.command("role", user=fake.OWNER)
+        assert await bot.ctrl_c() == 0
+        assert "Traceback" not in bot.output, bot.output
+
+
+async def test_custom_embed_is_announced_and_role_given_once(database):
+    await seed(database)
+    store = await BirthdayStore.open(database)
+    await store.set_messages(int(fake.GUILD), "Party for {user} in {server}", None)
+    await store.set_embed(int(fake.GUILD), True, 0x654321)
+    await store.set_role(int(fake.GUILD), int(fake.PARTY))
+    await store.close()
+
+    async with RunningBot(database) as bot:
+        await bot.wait_for_posts(1)
+        post = bot.discord.posts[0]
+        assert post["content"] == f"<@{fake.OTHER}>"
+        assert "テスト 🎂" in post["embeds"][0]["description"]
+        assert post["embeds"][0]["color"] == 0x654321
+        assert [str(user) for user in post["allowed_mentions"]["users"]] == [fake.OTHER]
+        for _ in range(50):
+            if bot.discord.roles.get(fake.OTHER):
+                break
+            await asyncio.sleep(0.1)
+        assert bot.discord.roles[fake.OTHER] == {fake.PARTY}
+        await asyncio.sleep(0.5)
+        assert await bot.ctrl_c() == 0
+
+    async with RunningBot(database) as bot:
+        await asyncio.sleep(1)
+        assert bot.discord.roles.get(fake.OTHER, set()) == set(), "it was given a second time"
+        assert await bot.ctrl_c() == 0
+
+
+async def test_overdue_role_is_removed_on_startup(database):
+    store = await BirthdayStore.open(database)
+    grant = RoleGrant(int(fake.GUILD), int(fake.OTHER), int(fake.PARTY))
+    await store.record_role(grant, confirmed=True)
+    await store.close()
+
+    bot = RunningBot(database)
+    bot.discord.roles[fake.OTHER] = {fake.PARTY}
+    async with bot:
+        for _ in range(50):
+            if not bot.discord.roles[fake.OTHER]:
+                break
+            await asyncio.sleep(0.1)
+        assert bot.discord.roles[fake.OTHER] == set()
+        assert await bot.ctrl_c() == 0
+
+
+async def test_bot_upgrades_an_old_database(database):
+    from test_migrations import VERSION_0
+
+    with closing(sqlite3.connect(database)) as db:
+        db.executescript(VERSION_0)
+    async with RunningBot(database) as bot:
+        assert "haven't saved" in await bot.command("show")
+        assert "Backed up" in bot.output
+        assert await bot.ctrl_c() == 0
+    assert len(list(database.parent.glob("*.db.bak"))) == 1
+
+
+async def test_purge_by_typed_id_through_discord(database):
+    gone = "123456789012345678"  # Someone who left, so Discord's picker can't offer them.
+    await seed(database, user=gone)
+    async with RunningBot(database) as bot:
+        purge = next(
+            o for o in {c["name"]: c for c in bot.discord.commands}["birthday"]["options"]
+            if o["name"] == "purge"
+        )
+        types = {o["name"]: (o["type"], o.get("required", False)) for o in purge["options"]}
+        assert types == {"user": (6, False), "user_id": (3, False)}  # User picker; plain text.
+
+        assert "Manage Server" in await bot.command("purge", option("user_id", gone))
+        assert "Erased" in await bot.command("purge", option("user_id", gone), user=fake.OWNER)
+        assert "Nothing is saved" in await bot.command(
+            "purge", option("user_id", gone), user=fake.OWNER
+        )
+        assert "isn't a user ID" in await bot.command(
+            "purge", option("user_id", "not an id"), user=fake.OWNER
+        )
+
+
+PICTURE = b"\x89PNG\r\n\x1a\n" + bytes(range(256)) * 4
+
+
+async def seed_picture(database, allowed=True):
+    store = await BirthdayStore.open(database)
+    await store.set_embed(int(fake.GUILD), True, 0x123456, allowed)
+    await store.set_picture(int(fake.GUILD), int(fake.OTHER), "birthday.png", PICTURE)
+    await store.close()
+
+
+async def test_a_members_picture_is_attached_to_their_announcement(database):
+    await seed(database)
+    await seed_picture(database)
+
+    async with RunningBot(database) as bot:
+        await bot.wait_for_posts(1)
+        embed = bot.discord.posts[0]["embeds"][0]
+        assert embed["image"]["url"] == "attachment://birthday.png"
+        assert embed["color"] == 0x123456
+        assert bot.discord.uploads[0] == {"birthday.png": PICTURE}
+        assert await bot.ctrl_c() == 0
+
+
+async def test_pictures_are_not_posted_where_the_server_has_not_allowed_them(database):
+    await seed(database)
+    await seed_picture(database, allowed=False)
+
+    async with RunningBot(database) as bot:
+        await bot.wait_for_posts(1)
+        assert "image" not in bot.discord.posts[0]["embeds"][0]
+        assert bot.discord.uploads[0] == {}
+        assert await bot.ctrl_c() == 0
+
+
+async def test_adding_a_picture_with_the_command(database):
+    await seed(database)
+    async with RunningBot(database) as bot:
+        await bot.wait_for_posts(1)  # The seeded birthday, as plain text.
+        bot.discord.files["pic.png"] = PICTURE
+        address = f"http://{bot.discord.address}/files/pic.png"
+        info = {
+            "id": "777", "filename": "pic.png", "size": len(PICTURE),
+            "content_type": "image/png", "url": address, "proxy_url": address,
+        }
+        resolved = {"attachments": {"777": info}}
+        file = option("file", "777", 11)
+
+        assert "hasn't turned on" in await bot.command("picture", file, resolved=resolved)
+
+        allow = option("pictures", True, 5)
+        assert "/birthday picture" in await bot.command(
+            "embed", option("enabled", True, 5), allow, user=fake.OWNER
+        )
+        assert "PNG picture" in await bot.command("picture", file, resolved=resolved)
+        assert await bot.ctrl_c() == 0
+
+    store = await BirthdayStore.open(database)
+    try:
+        saved = await store.get_picture(int(fake.GUILD), int(fake.OTHER))
+        assert saved == ("birthday.png", PICTURE)
+    finally:
+        await store.close()

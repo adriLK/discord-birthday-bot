@@ -8,6 +8,7 @@ from aiohttp import web
 
 APP, OWNER, OTHER = "1001", "2002", "3003"
 GUILD, CHANNEL, PRIVATE = "4004", "5005", "6006"
+BOT_ROLE, PARTY, ADMIN_ROLE = "7001", "7002", "7003"
 JOINED = "2026-01-01T00:00:00+00:00"
 ALL_PERMISSIONS = (1 << 50) - 1
 MEMBER_PERMISSIONS = 1024 | 2048  # View Channel and Send Messages.
@@ -24,11 +25,11 @@ def user(user_id: str, bot: bool = False) -> dict:
     }
 
 
-def member(user_id: str) -> dict:
+def member(user_id: str, roles=()) -> dict:
     allowed = ALL_PERMISSIONS if user_id == OWNER else MEMBER_PERMISSIONS
     return {
         "user": user(user_id, user_id == APP),
-        "roles": [],
+        "roles": sorted(roles),
         "joined_at": JOINED,
         "deaf": False,
         "mute": False,
@@ -51,6 +52,48 @@ def channel(channel_id: str) -> dict:
     }
 
 
+def role(role_id, name, permissions, position, managed=False) -> dict:
+    return {
+        "id": role_id,
+        "name": name,
+        "permissions": str(permissions),
+        "position": position,
+        "color": 0,
+        "colors": {"primary_color": 0},
+        "hoist": False,
+        "managed": managed,
+        "mentionable": False,
+        "flags": 0,
+    }
+
+
+def guild_data() -> dict:
+    return {
+        "id": GUILD,
+        "name": "テスト 🎂",
+        "owner_id": OWNER,
+        "icon": None,
+        "member_count": 3,
+        "roles": [
+            role(GUILD, "@everyone", MEMBER_PERMISSIONS, 0),
+            role(BOT_ROLE, "bot", (1 << 28) | (1 << 15) | (1 << 14), 10, managed=True),
+            role(PARTY, "party", 0, 2),
+            role(ADMIN_ROLE, "admin", 8, 3),
+        ],
+        "channels": [channel(CHANNEL), channel(PRIVATE)],
+        "members": [member(APP, [BOT_ROLE])],
+        "emojis": [],
+        "stickers": [],
+        "threads": [],
+        "voice_states": [],
+        "presences": [],
+        "features": [],
+        "large": False,
+        "unavailable": False,
+        "joined_at": JOINED,
+    }
+
+
 def json_response(body, status: int = 200) -> web.Response:
     # discord.py only parses the body if the content type is exactly this.
     return web.Response(
@@ -65,11 +108,15 @@ class FakeDiscord:
         self.members = {APP, OWNER, OTHER}
         self.commands: list[dict] = []
         self.posts: list[dict] = []
+        self.files: dict[str, bytes] = {}  # Served for downloads, by name.
+        self.uploads: list[dict[str, bytes]] = []  # Files sent along with each post.
+        self.roles: dict[str, set[str]] = {}
         self.intents: int | None = None
         self.send_started = asyncio.Event()
         self.send_delay = 0.0
         self._replies: dict[str, asyncio.Future] = {}
         self._deferred_flags: dict[str, int] = {}
+        self.followups: list[dict] = []
         self._sequence = self._last_id = 0
         self._socket: web.WebSocketResponse | None = None
 
@@ -78,6 +125,7 @@ class FakeDiscord:
         app.router.add_get("/gateway", self._gateway)
         app.router.add_get("/gateway/", self._gateway)
         app.router.add_route("*", "/api/v10/{path:.*}", self._api)
+        app.router.add_get("/files/{name}", self._file)
         self._runner = web.AppRunner(app, shutdown_timeout=1)
         await self._runner.setup()
         await web.TCPSite(self._runner, "127.0.0.1", 0).start()
@@ -112,9 +160,25 @@ class FakeDiscord:
             "flags": 0,
         }
 
+    async def _file(self, request: web.Request) -> web.Response:
+        name = request.match_info["name"]
+        if name not in self.files:
+            return web.Response(status=404)
+        return web.Response(body=self.files[name])
+
     async def _api(self, request: web.Request) -> web.Response:
         path = request.match_info["path"].split("/")
-        body = await request.json() if request.can_read_body else {}
+        files: dict[str, bytes] = {}
+        if request.content_type.startswith("multipart/"):
+            body = {}
+            async for part in await request.multipart():
+                data = await part.read()
+                if part.name == "payload_json":
+                    body = json.loads(data)
+                else:
+                    files[part.filename] = bytes(data)
+        else:
+            body = await request.json() if request.can_read_body else {}
 
         match request.method, path:
             case "GET", ["users", "@me"]:
@@ -140,12 +204,19 @@ class FakeDiscord:
                 return json_response([c | extra | {"id": self.new_id()} for c in body])
             case "GET", ["guilds", _, "members", user_id]:
                 if user_id in self.members:
-                    return json_response(member(user_id))
+                    return json_response(member(user_id, self.roles.get(user_id, ())))
                 return json_response({"code": 10007, "message": "Unknown Member"}, 404)
+            case "PUT", ["guilds", _, "members", user_id, "roles", role_id]:
+                self.roles.setdefault(user_id, set()).add(role_id)
+                return web.Response(status=204)
+            case "DELETE", ["guilds", _, "members", user_id, "roles", role_id]:
+                self.roles.setdefault(user_id, set()).discard(role_id)
+                return web.Response(status=204)
             case "POST", ["channels", channel_id, "messages"]:
                 self.send_started.set()
                 await asyncio.sleep(self.send_delay)
                 self.posts.append(body | {"channel_id": channel_id})
+                self.uploads.append(files)
                 return json_response(self._message(channel_id, body))
             case "POST", ["interactions", interaction_id, token, "callback"]:
                 if body["type"] == 5:  # Deferred: the real reply comes by webhook.
@@ -160,6 +231,10 @@ class FakeDiscord:
                 if body["type"] == 4:
                     result["resource"]["message"] = self._message(CHANNEL, body["data"])
                 return json_response(result)
+            case "POST", ["webhooks", _, token] if token not in self._replies:
+                # A second message after the reply.
+                self.followups.append(body)
+                return json_response(self._message(CHANNEL, body))
             case "POST", ["webhooks", _, token]:
                 # Whether a deferred reply is private is decided when it's deferred.
                 data = body | {"flags": self._deferred_flags.pop(token)}
@@ -197,39 +272,8 @@ class FakeDiscord:
             "application": {"id": APP, "flags": 0},
             "private_channels": [],
         }
-        everyone = {
-            "id": GUILD,
-            "name": "@everyone",
-            "permissions": str(MEMBER_PERMISSIONS),
-            "position": 0,
-            "color": 0,
-            "colors": {"primary_color": 0},
-            "hoist": False,
-            "managed": False,
-            "mentionable": False,
-            "flags": 0,
-        }
-        guild = {
-            "id": GUILD,
-            "name": "テスト 🎂",
-            "owner_id": OWNER,
-            "icon": None,
-            "member_count": 3,
-            "roles": [everyone],
-            "channels": [channel(CHANNEL), channel(PRIVATE)],
-            "members": [member(APP)],
-            "emojis": [],
-            "stickers": [],
-            "threads": [],
-            "voice_states": [],
-            "presences": [],
-            "features": [],
-            "large": False,
-            "unavailable": False,
-            "joined_at": JOINED,
-        }
         await self._dispatch("READY", ready)
-        await self._dispatch("GUILD_CREATE", guild)
+        await self._dispatch("GUILD_CREATE", guild_data())
 
     async def interact(self, data: dict, user_id: str, kind: int = 2) -> dict:
         interaction_id = self.new_id()

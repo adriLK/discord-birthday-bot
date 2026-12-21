@@ -1,1 +1,1 @@
-"""Birthday logic and storage, independent of Discord."""
+"""Birthday rules, storage, messages and roles, used by cogs/birthday.py."""

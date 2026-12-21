@@ -67,6 +67,97 @@ async def test_remove_keeps_the_announcement_record(store):
     assert await store.was_announced(BIRTHDAY, DAY)
 
 
+async def test_picture_round_trip(store):
+    assert await store.get_picture(1, 2) is None
+    await store.set_picture(1, 2, "birthday.png", b"\x00\xffdata")
+    assert await store.get_picture(1, 2) == ("birthday.png", b"\x00\xffdata")
+
+
+async def test_picture_is_replaced_and_belongs_to_one_person_in_one_server(store):
+    await store.set_picture(1, 2, "birthday.png", b"one")
+    await store.set_picture(1, 2, "birthday.gif", b"two")
+    await store.set_picture(1, 3, "birthday.png", b"other person")
+    await store.set_picture(9, 2, "birthday.png", b"other server")
+    assert await store.get_picture(1, 2) == ("birthday.gif", b"two")
+    assert await store.remove_picture(1, 2)
+    assert not await store.remove_picture(1, 2)
+    assert await store.get_picture(1, 3) == ("birthday.png", b"other person")
+    assert await store.get_picture(9, 2) == ("birthday.png", b"other server")
+
+
+async def test_picture_totals(store):
+    assert await store.picture_totals() == (0, 0)
+    await store.set_picture(1, 2, "birthday.png", b"x" * 100)
+    await store.set_picture(1, 3, "birthday.png", b"x" * 50)
+    await store.set_picture(9, 2, "birthday.png", b"x" * 25)
+    assert await store.picture_totals() == (3, 175)
+    await store.remove_picture(1, 2)
+    assert await store.picture_totals() == (2, 75)
+
+
+async def test_picture_limit_refuses_what_would_not_fit(store):
+    assert await store.set_picture(1, 2, "a.png", b"x" * 60, limit=100)
+    assert not await store.set_picture(1, 3, "a.png", b"x" * 41, limit=100)
+    assert await store.get_picture(1, 3) is None
+    assert await store.set_picture(1, 3, "a.png", b"x" * 40, limit=100)  # Exactly full.
+    assert await store.picture_totals() == (2, 100)
+    assert not await store.set_picture(1, 4, "a.png", b"x", limit=100)
+
+
+async def test_replacing_a_picture_does_not_count_the_old_one_twice(store):
+    await store.set_picture(1, 2, "a.png", b"x" * 80, limit=100)
+    assert await store.set_picture(1, 2, "a.gif", b"y" * 100, limit=100)
+    assert await store.get_picture(1, 2) == ("a.gif", b"y" * 100)
+
+
+async def test_a_refused_replacement_keeps_the_old_picture(store):
+    await store.set_picture(1, 2, "a.png", b"old", limit=100)
+    await store.set_picture(1, 3, "a.png", b"x" * 90, limit=100)
+    assert not await store.set_picture(1, 2, "a.png", b"y" * 11, limit=100)
+    assert await store.get_picture(1, 2) == ("a.png", b"old")
+
+
+async def test_uploads_at_once_cannot_both_squeeze_in(store):
+    results = await asyncio.gather(
+        *(store.set_picture(1, user, "a.png", b"x" * 40, limit=100) for user in range(5))
+    )
+    assert sum(results) == 2
+    assert (await store.picture_totals())[1] == 80
+
+
+async def test_removing_a_birthday_removes_the_picture(store):
+    await store.save(BIRTHDAY)
+    await store.set_picture(1, 2, "birthday.png", b"x")
+    assert await store.remove(1, 2)
+    assert await store.get_picture(1, 2) is None
+
+
+async def test_purge_removes_the_picture_but_not_other_peoples(store):
+    await store.set_picture(1, 2, "birthday.png", b"x")
+    await store.set_picture(1, 3, "birthday.png", b"y")
+    assert await store.purge(1, 2)
+    assert await store.get_picture(1, 2) is None
+    assert await store.get_picture(1, 3) is not None
+
+
+async def test_pictures_setting_defaults_off_and_can_be_kept_or_changed(store):
+    assert (await store.server(1)).pictures is False
+    await store.set_embed(1, True, None, True)
+    await store.set_embed(1, False, 0x123456)  # None keeps it.
+    server = await store.server(1)
+    assert (server.embed, server.embed_color, server.pictures) == (False, 0x123456, True)
+    await store.set_embed(1, False, None, False)
+    assert (await store.server(1)).pictures is False
+
+
+async def test_the_picture_is_not_loaded_with_the_birthday_or_server(store):
+    await store.set_picture(1, 2, "birthday.png", b"SECRETBYTES" * 100)
+    await store.set_channel(1, 9)
+    await store.save(BIRTHDAY)
+    [(server, birthday)] = await store.announceable()
+    assert b"SECRETBYTES" not in (repr(server) + repr(birthday)).encode()
+
+
 async def test_data_survives_reopening(tmp_path):
     first = await BirthdayStore.open(tmp_path / "test.db")
     await first.save(BIRTHDAY)
