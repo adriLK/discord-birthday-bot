@@ -598,15 +598,29 @@ async def test_purge_erases_everything_about_a_user(admin):
     leaver = "<@" + "10" * 9 + ">"  # Someone who left, so only their ID is known.
     await admin.store.save(Birthday(GUILD, int("10" * 9), 5, 5, None, saved))
 
-    assert "Erased" in said(await admin.call("purge", user))
-    assert "Erased" in said(await admin.call("purge", None, leaver))
+    assert "Erased" in followup(await admin.call("purge", user))
+    assert "Erased" in followup(await admin.call("purge", None, leaver))
     assert await admin.store.get(GUILD, int("10" * 9)) is None
 
     assert await admin.store.get(GUILD, 9) is None
     assert not await admin.store.was_announced(mine, day)
     assert await admin.store.get(GUILD, 10) == other  # Others are untouched.
     assert await admin.store.was_announced(other, day)
-    assert "Nothing is saved" in said(await admin.call("purge", user))
+    assert "Nothing is saved" in followup(await admin.call("purge", user))
+
+
+async def test_purge_answers_discord_before_erasing(admin, monkeypatch):
+    i = admin.interaction()
+
+    async def erase(guild_id, user_id):
+        i.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
+        return True
+
+    monkeypatch.setattr(admin.store, "purge", erase)
+    await admin.cog.purge.callback(admin.cog, i, MagicMock(id=9), None)
+
+    assert "Erased" in followup(i)
+    assert i.followup.send.call_args.kwargs == {"ephemeral": True}
 
 
 @pytest.mark.parametrize("args", [(), (MagicMock(id=9), "123456789012345678")])

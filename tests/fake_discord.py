@@ -220,7 +220,8 @@ class FakeDiscord:
                 return json_response(self._message(channel_id, body))
             case "POST", ["interactions", interaction_id, token, "callback"]:
                 if body["type"] == 5:  # Deferred: the real reply comes by webhook.
-                    self._replies[token] = self._replies.pop(interaction_id)
+                    later = self._replies[token] = asyncio.get_running_loop().create_future()
+                    self._replies.pop(interaction_id).set_result(later)
                     self._deferred_flags[token] = (body.get("data") or {}).get("flags", 0)
                 else:
                     self._replies.pop(interaction_id).set_result(body)
@@ -299,4 +300,7 @@ class FakeDiscord:
             "data": {"id": self.new_id(), "type": 1} | data,
         }
         await self._dispatch("INTERACTION_CREATE", event)
-        return await asyncio.wait_for(reply, 3)  # Discord's own deadline.
+        first = await asyncio.wait_for(reply, 3)  # Discord's own deadline.
+        if isinstance(first, asyncio.Future):  # Deferred, so Discord allows much longer.
+            return await asyncio.wait_for(first, 30)
+        return first

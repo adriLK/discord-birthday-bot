@@ -555,12 +555,13 @@ class BirthdayCog(
             await reply(interaction, t("birthday.purge.bad_id"))
             return
         mention = f"<@{target}>"
+        # Erasing writes to disk several times, which can outlast Discord's 3 seconds.
+        await interaction.response.defer(ephemeral=True, thinking=True)
         # Not under the lock: a post already being sent was claimed before this ran,
         # and nothing can claim a purged birthday because it no longer exists.
-        if await self.store.purge(interaction.guild_id, target):
-            await reply(interaction, t("birthday.purge.done", user=mention))
-        else:
-            await reply(interaction, t("birthday.purge.nothing", user=mention))
+        found = await self.store.purge(interaction.guild_id, target)
+        key = "birthday.purge.done" if found else "birthday.purge.nothing"
+        await interaction.followup.send(t(key, user=mention), ephemeral=True)
 
     async def cog_app_command_error(
         self, interaction: discord.Interaction, error: app_commands.AppCommandError
