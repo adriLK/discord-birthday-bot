@@ -11,6 +11,8 @@ import re
 import uuid
 from pathlib import Path
 
+from scripts.text import t
+
 EXTENSIONS = ("png", "jpg", "gif", "webp")
 
 _PICTURE = re.compile(rf"\d+\.(?:{'|'.join(EXTENSIONS)})")
@@ -21,7 +23,7 @@ def path_for(root: Path, guild_id: int, user_id: int, filename: str) -> Path:
     """Where a picture is kept. The name's extension must be a picture type."""
     extension = Path(filename).suffix.lower().removeprefix(".")
     if extension not in EXTENSIONS:
-        raise ValueError(f"Not a picture file name: {filename!r}")
+        raise ValueError(t("terminal.storage.bad_name", file=repr(filename)))
     return root / str(int(guild_id)) / f"{int(user_id)}.{extension}"
 
 

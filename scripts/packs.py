@@ -12,8 +12,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
-from scripts import dates
+from scripts import dates, zones
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.packs")
 
@@ -23,18 +25,19 @@ NAME_LIMIT = 80  # A person's or character's.
 PACK_NAME_LIMIT = 50
 URL_LIMIT = 1000
 MESSAGE_LIMIT = 200
-LOCATION_LIMIT = 100
-FARM_LIMIT = 100
+BIRTH_REGION_LIMIT = 100
+BIRTHPLACE_LIMIT = 100
 # The line under "Today, ... is ...'s birthday!", for packs that don't set their own.
-DEFAULT_MESSAGE = "{they_were} born{at_farm}{in_location} {years} ago, in {year}."
-PLACEHOLDERS = ("name", "date", "they_were", "year", "years", "location", "in_location", "farm", "at_farm")
+DEFAULT_MESSAGE = t("pack_post.line")
+PLACEHOLDERS = ("name", "date", "they_were", "year", "years", "birth_region", "in_birth_region", "birthplace", "at_birthplace")
 _ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 
+HEADERS = ("name", "description", "message", "timezone")  # The "# key: value" lines.
 # A file may have these in any order.
-COLUMNS = ("id", "name", "month", "day", "image_url", "year", "pronoun", "location", "farm")
-OPTIONAL_COLUMNS = ("year", "pronoun", "location", "farm")
+COLUMNS = ("id", "name", "month", "day", "image_url", "year", "pronoun", "birth_region", "birthplace")
+OPTIONAL_COLUMNS = ("year", "pronoun", "birth_region", "birthplace")
 # Each pronoun as it starts "___ born 30 years ago."
-PRONOUNS = {"he": "He was", "she": "She was", "they": "They were", "it": "It was"}
+PRONOUNS = {key: t(f"pronoun.{key}") for key in ("he", "she", "they", "it")}
 
 
 class PackError(Exception):
@@ -50,8 +53,8 @@ class Entry:
     image_url: str | None = None
     year: int | None = None  # Of birth. Without one, no age is given.
     pronoun: str | None = None  # A key of PRONOUNS. Without one, "they" is used.
-    location: str | None = None  # Of birth, such as "Hodgenville, Kentucky".
-    farm: str | None = None  # Where a racehorse was bred.
+    birth_region: str | None = None  # Of birth, such as "Hodgenville, Kentucky".
+    birthplace: str | None = None  # The named place, such as a farm. birth_region is its area.
 
 
 @dataclass(frozen=True)
@@ -61,11 +64,17 @@ class Pack:
     description: str
     entries: tuple[Entry, ...]
     message: str | None = None  # None is DEFAULT_MESSAGE
+    timezone: str | None = None  # Its days start here. None is the server's.
+
+    def zone(self, server_zone: str | None, use_server: bool) -> ZoneInfo:
+        """Where this pack's days start, for a server with that zone and choice."""
+        name = server_zone if use_server or not self.timezone else self.timezone
+        return zones.resolve(None, name)
 
 
-def _check_id(value: object, what: str) -> None:
+def _check_id(value: object, problem: str) -> None:
     if not isinstance(value, str) or not _ID.fullmatch(value):
-        raise PackError(f"{what} {value!r} must be lowercase letters, digits and hyphens")
+        raise PackError(t(problem, value=repr(value)))
 
 
 def _is_web_address(url: str) -> bool:
@@ -84,56 +93,63 @@ def make(
     description: str,
     entries: list[Entry],
     message: str | None = None,
+    timezone: str | None = None,
 ) -> Pack:
     """A pack, if everything in it can be used."""
-    _check_id(pack_id, "The pack name")
+    _check_id(pack_id, "terminal.pack.bad_pack_id")
     if pack_id in RESERVED:
-        raise PackError(f"A pack can't be called {pack_id!r}")
+        raise PackError(t("terminal.pack.reserved", value=repr(pack_id)))
     if not isinstance(name, str) or not 0 < len(name) <= PACK_NAME_LIMIT:
-        raise PackError(f"The pack needs a name of up to {PACK_NAME_LIMIT} characters")
+        raise PackError(t("terminal.pack.needs_name", limit=PACK_NAME_LIMIT))
     if not entries:
-        raise PackError("The pack has no birthdays")
+        raise PackError(t("terminal.pack.empty"))
     if message:
         if len(message) > MESSAGE_LIMIT:
-            raise PackError(f"The message can be up to {MESSAGE_LIMIT} characters")
+            raise PackError(t("terminal.pack.message_too_long", limit=MESSAGE_LIMIT))
         unknown = [w for w in re.findall(r"\{(\w+)\}", message) if w.lower() not in PLACEHOLDERS]
         if unknown:
-            raise PackError(f"The message has an unknown placeholder: {{{unknown[0]}}}")
+            placeholder = f"{{{unknown[0]}}}"
+            raise PackError(t("terminal.pack.unknown_placeholder", placeholder=placeholder))
+    if timezone:
+        known = zones.canonical(timezone)
+        if known is None:
+            raise PackError(t("terminal.pack.unknown_zone", zone=repr(timezone)))
+        timezone = known
     seen = set()
     for entry in entries:
-        _check_id(entry.id, "The id")
+        _check_id(entry.id, "terminal.pack.bad_entry_id")
         if entry.id in seen:
-            raise PackError(f"The id {entry.id!r} is used twice")
+            raise PackError(t("terminal.pack.duplicate_id", value=repr(entry.id)))
         seen.add(entry.id)
         if not isinstance(entry.name, str) or not 0 < len(entry.name) <= NAME_LIMIT:
-            raise PackError(f"{entry.id}: the name must be 1 to {NAME_LIMIT} characters")
+            raise PackError(t("terminal.pack.entry_name", id=entry.id, limit=NAME_LIMIT))
         if not (
             isinstance(entry.month, int)
             and isinstance(entry.day, int)
             and dates.is_valid(entry.month, entry.day)
         ):
-            raise PackError(f"{entry.id}: there is no day {entry.month}/{entry.day}")
+            raise PackError(t("terminal.pack.entry_day", id=entry.id, month=entry.month, day=entry.day))
         if entry.image_url is not None and not _is_web_address(entry.image_url):
-            raise PackError(f"{entry.id}: the picture must be an https:// address")
+            raise PackError(t("terminal.pack.entry_picture", id=entry.id))
         if entry.year is not None:
             if not (isinstance(entry.year, int) and 1 <= entry.year <= 9999):
-                raise PackError(f"{entry.id}: the year must be from 1 to 9999")
+                raise PackError(t("terminal.pack.entry_year_range", id=entry.id))
             if (entry.month, entry.day) == (2, 29) and not calendar.isleap(entry.year):
-                raise PackError(f"{entry.id}: there was no February 29 in {entry.year}")
-        if entry.location is not None and len(entry.location) > LOCATION_LIMIT:
-            raise PackError(f"{entry.id}: the location can be up to {LOCATION_LIMIT} characters")
-        if entry.farm is not None and len(entry.farm) > FARM_LIMIT:
-            raise PackError(f"{entry.id}: the farm can be up to {FARM_LIMIT} characters")
+                raise PackError(t("terminal.pack.entry_no_leap_day", id=entry.id, year=entry.year))
+        if entry.birth_region is not None and len(entry.birth_region) > BIRTH_REGION_LIMIT:
+            raise PackError(t("terminal.pack.entry_region", id=entry.id, limit=BIRTH_REGION_LIMIT))
+        if entry.birthplace is not None and len(entry.birthplace) > BIRTHPLACE_LIMIT:
+            raise PackError(t("terminal.pack.entry_birthplace", id=entry.id, limit=BIRTHPLACE_LIMIT))
         if entry.pronoun is not None and entry.pronoun not in PRONOUNS:
-            raise PackError(f"{entry.id}: the pronoun must be one of {', '.join(PRONOUNS)}, or empty")
-    return Pack(pack_id, name, description, tuple(entries), message or None)
+            raise PackError(t("terminal.pack.entry_pronoun", id=entry.id, choices=", ".join(PRONOUNS)))
+    return Pack(pack_id, name, description, tuple(entries), message or None, timezone or None)
 
 
 def read(path: Path) -> Pack:
     """
-    The pack in a CSV file: "# name:", "# description:" and optionally "# message:"
-    lines, then a table with the columns id, name, month, day and image_url, and
-    optionally year, pronoun, location and farm.
+    The pack in a CSV file: "# name:", "# description:" and optionally "# message:" and
+    "# timezone:" lines, then a table with the columns id, name, month, day and image_url, and
+    optionally year, pronoun, birth_region and birthplace.
     """
     try:
         # utf-8-sig drops the mark that spreadsheet programs put at the start.
@@ -145,36 +161,39 @@ def read(path: Path) -> Pack:
                 line = next(csv.reader([line]))[0]
             key, _, value = line.lstrip("#").partition(":")
             # A spreadsheet may pad a comment line with empty cells.
-            meta[key.strip().lower()] = value.strip().rstrip(",")
+            key = key.strip(" ,").lower()
+            if key and key not in HEADERS:
+                logger.warning(t("terminal.pack.unknown_header", file=path.name, header=repr(key)))
+            meta[key] = value.strip().rstrip(",")
         reader = csv.DictReader(lines)
         names = reader.fieldnames or []
         rows = list(reader)
     except (OSError, UnicodeDecodeError, csv.Error) as error:
-        raise PackError(f"Couldn't read it as a UTF-8 CSV file ({error})") from error
+        raise PackError(t("terminal.pack.not_csv", error=error)) from error
     required = set(COLUMNS) - set(OPTIONAL_COLUMNS)
     if not required <= set(names) <= set(COLUMNS) or len(names) != len(set(names)):
-        raise PackError(f"The column line must name these, once each: {','.join(COLUMNS)}")
+        raise PackError(t("terminal.pack.bad_columns", columns=",".join(COLUMNS)))
     entries = []
     for row in rows:
         entry_id = (row["id"] or "").strip()
         try:
             month, day = int(row["month"]), int(row["day"])
         except (TypeError, ValueError):
-            raise PackError(f"{entry_id}: month and day must be numbers") from None
+            raise PackError(t("terminal.pack.not_numbers", id=entry_id)) from None
         url = (row["image_url"] or "").strip() or None
         year = (row.get("year") or "").strip() or None
         if year is not None:
             try:
                 year = int(year)
             except ValueError:
-                raise PackError(f"{entry_id}: the year must be a number or empty") from None
+                raise PackError(t("terminal.pack.year_not_number", id=entry_id)) from None
         pronoun = (row.get("pronoun") or "").strip().lower() or None
         name = (row["name"] or "").strip()
-        location = (row.get("location") or "").strip() or None
-        farm = (row.get("farm") or "").strip() or None
-        entries.append(Entry(entry_id, name, month, day, url, year, pronoun, location, farm))
+        birth_region = (row.get("birth_region") or "").strip() or None
+        birthplace = (row.get("birthplace") or "").strip() or None
+        entries.append(Entry(entry_id, name, month, day, url, year, pronoun, birth_region, birthplace))
     name, description = meta.get("name", ""), meta.get("description", "")
-    return make(path.stem, name, description, entries, meta.get("message"))
+    return make(path.stem, name, description, entries, meta.get("message"), meta.get("timezone"))
 
 
 def load_folder(folder: Path) -> dict[str, Pack]:
@@ -184,7 +203,7 @@ def load_folder(folder: Path) -> dict[str, Pack]:
         try:
             found[path.stem] = read(path)
         except PackError as error:
-            logger.warning("Skipped the birthday pack %s: %s", path.name, error)
+            logger.warning(t("terminal.pack.skipped", file=path.name, reason=error))
     if found:
-        logger.info("Loaded %d birthday pack(s): %s", len(found), ", ".join(found))
+        logger.info(t("terminal.pack.loaded", count=len(found), names=", ".join(found)))
     return found

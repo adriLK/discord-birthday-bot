@@ -1,6 +1,6 @@
 # name: US Presidents
 # description: Every U.S. president
-id,name,month,day,image_url,year,pronoun,location
+id,name,month,day,image_url,year,pronoun,birth_region
 george-washington,George Washington,2,22,https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b6/Gilbert_Stuart_Williamstown_Portrait_of_George_Washington.jpg/500px-Gilbert_Stuart_Williamstown_Portrait_of_George_Washington.jpg,1732,he,"Popes Creek, Virginia"
 john-adams,John Adams,10,30,https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg/500px-Gilbert_Stuart%2C_John_Adams%2C_c._1800-1815%2C_NGA_42933.jpg,1735,he,"Braintree, Massachusetts"
 thomas-jefferson,Thomas Jefferson,4,13,https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Official_Presidential_portrait_of_Thomas_Jefferson_%28by_Rembrandt_Peale%2C_1800%29.jpg/500px-Official_Presidential_portrait_of_Thomas_Jefferson_%28by_Rembrandt_Peale%2C_1800%29.jpg,1743,he,"Shadwell, Virginia"

@@ -6,24 +6,27 @@ import discord
 
 from scripts import messages
 from scripts.store import BirthdayStore, Server
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.message_modal")
 
-HELP = "Added after the birthday message. Use {user}, {name}, {date} or {server}."
+HELP = t("modal.messages.help")
 
 
-class MessageModal(discord.ui.Modal, title="Birthday messages"):
+class MessageModal(discord.ui.Modal, title=t("modal.messages.title")):
     def __init__(self, store: BirthdayStore, server: Server) -> None:
         super().__init__()
         self.store = store
         self.message = self._box(messages.custom(server, belated=False))
         self.belated = self._box(messages.custom(server, belated=True))
         self.add_item(
-            discord.ui.Label(text="After the message", description=HELP, component=self.message)
+            discord.ui.Label(
+                text=t("modal.messages.label"), description=HELP, component=self.message
+            )
         )
         self.add_item(
             discord.ui.Label(
-                text="After the late message", description=HELP, component=self.belated
+                text=t("modal.messages.label_late"), description=HELP, component=self.belated
             )
         )
 
@@ -39,8 +42,9 @@ class MessageModal(discord.ui.Modal, title="Birthday messages"):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         # They could have lost the permission while the pop-up was open.
         if not interaction.permissions.manage_guild:
+            needed = t("permission.manage_guild")
             await interaction.response.send_message(
-                "You need the Manage Server permission to do that.", ephemeral=True
+                t("common.missing_permission", permissions=needed), ephemeral=True
             )
             return
 
@@ -51,40 +55,40 @@ class MessageModal(discord.ui.Modal, title="Birthday messages"):
             full = messages.compose(messages.default(server, late), text)
             if text and messages.longest_result(full) > messages.POST_LIMIT:
                 await interaction.response.send_message(
-                    "Not saved: with the placeholders filled in, that could pass Discord's "
-                    f"{messages.POST_LIMIT}-character limit. Use fewer placeholders.",
-                    ephemeral=True,
+                    t("modal.messages.reply.too_long", limit=messages.POST_LIMIT), ephemeral=True
                 )
                 return
 
         await self.store.set_messages(interaction.guild_id, message, belated)
 
-        day_state = "added" if message else "none"
-        late_state = "added" if belated else "none"
+        added, none = t("modal.messages.reply.added"), t("modal.messages.reply.none")
         lines = [
-            f"Saved. Text after the birthday message: **{day_state}**. "
-            f"After the late message: **{late_state}**.",
-            "Use `/birthday preview` to see it.",
+            t(
+                "modal.messages.reply.saved",
+                day_state=added if message else none,
+                late_state=added if belated else none,
+            ),
+            t("modal.messages.reply.preview_hint"),
         ]
         if unknown := messages.unknown_placeholders(f"{message or ''} {belated or ''}"):
             shown = ", ".join(f"`{word}`" for word in unknown)[:300]
-            lines.append(f"These aren't placeholders, so they'll appear as typed: {shown}")
+            lines.append(t("modal.messages.reply.not_placeholders", words=shown))
         if (message or belated) and not messages.pings(f"{message or ''} {belated or ''}"):
-            lines.append("Add `{user}` to your text if you want the birthday person pinged.")
+            lines.append(t("modal.messages.reply.no_ping"))
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        logger.error("Saving birthday messages failed", exc_info=error)
+        logger.error(t("terminal.announce.messages_failed"), exc_info=error)
         if not interaction.response.is_done():
             await interaction.response.send_message(
-                "Something went wrong. Please try again.", ephemeral=True
+                t("common.error"), ephemeral=True
             )
 
 
-DEFAULT_HELP = "Use {name}, {date}, {user} or {server}. Empty restores the built-in one."
+DEFAULT_HELP = t("modal.default.help")
 
 
-class DefaultMessageModal(discord.ui.Modal, title="Default birthday message"):
+class DefaultMessageModal(discord.ui.Modal, title=t("modal.default.title")):
     """Rewrites the birthday message itself, which members and packs share."""
 
     def __init__(self, store: BirthdayStore, server: Server) -> None:
@@ -92,7 +96,8 @@ class DefaultMessageModal(discord.ui.Modal, title="Default birthday message"):
         self.store = store
         self.message = self._box(messages.default(server, belated=False))
         self.belated = self._box(messages.default(server, belated=True))
-        for label, box in (("On the day", self.message), ("When it's late", self.belated)):
+        labels = (t("modal.default.label"), t("modal.default.label_late"))
+        for label, box in zip(labels, (self.message, self.belated)):
             self.add_item(discord.ui.Label(text=label, description=DEFAULT_HELP, component=box))
 
     @staticmethod
@@ -107,8 +112,9 @@ class DefaultMessageModal(discord.ui.Modal, title="Default birthday message"):
     async def on_submit(self, interaction: discord.Interaction) -> None:
         # They could have lost the permission while the pop-up was open.
         if not interaction.permissions.manage_guild:
+            needed = t("permission.manage_guild")
             await interaction.response.send_message(
-                "You need the Manage Server permission to do that.", ephemeral=True
+                t("common.missing_permission", permissions=needed), ephemeral=True
             )
             return
 
@@ -126,32 +132,35 @@ class DefaultMessageModal(discord.ui.Modal, title="Default birthday message"):
                 lowered = text.lower()
                 full = messages.compose(text, messages.custom(server, late))
                 if "{name}" not in lowered and "{user}" not in lowered:
-                    problem = "include `{name}` or `{user}`, so people know whose birthday it is."
+                    problem = t("modal.default.reply.needs_name")
                 elif (
                     messages.longest_result(text) > messages.DEFAULT_RESULT_LIMIT
                     or messages.longest_result(full) > messages.POST_LIMIT
                 ):
-                    problem = "that could get too long once filled in. Shorten it."
+                    problem = t("modal.default.reply.too_long")
             if problem:
-                await interaction.response.send_message(f"Not saved: {problem}", ephemeral=True)
+                await interaction.response.send_message(
+                    t("modal.default.reply.not_saved", problem=problem), ephemeral=True
+                )
                 return
             saved.append(text)
 
         await self.store.set_default_messages(interaction.guild_id, *saved)
-        states = ["yours" if text else "built-in" for text in saved]
+        yours, built_in = t("modal.default.reply.yours"), t("modal.default.reply.built_in")
+        day_state, late_state = [yours if text else built_in for text in saved]
         lines = [
-            f"Saved. Message on the day: **{states[0]}**. When it's late: **{states[1]}**.",
-            "Use `/birthday preview` to see it. Packs use it too.",
+            t("modal.default.reply.saved", day_state=day_state, late_state=late_state),
+            t("modal.default.reply.preview_hint"),
         ]
         both = " ".join(text or "" for text in saved)
         if unknown := messages.unknown_placeholders(both):
             shown = ", ".join(f"`{word}`" for word in unknown)[:300]
-            lines.append(f"These aren't placeholders, so they'll appear as typed: {shown}")
+            lines.append(t("modal.default.reply.not_placeholders", words=shown))
         await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
     async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        logger.error("Saving the default message failed", exc_info=error)
+        logger.error(t("terminal.announce.default_failed"), exc_info=error)
         if not interaction.response.is_done():
             await interaction.response.send_message(
-                "Something went wrong. Please try again.", ephemeral=True
+                t("common.error"), ephemeral=True
             )

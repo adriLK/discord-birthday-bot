@@ -14,6 +14,7 @@ from pathlib import Path
 import aiosqlite
 
 from scripts import picture_files
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.migrations")
 
@@ -36,7 +37,7 @@ async def _write_pictures_as_files(db: aiosqlite.Connection, pictures: Path) -> 
         temp = picture_files.write_unfinished(final, bytes(data))
         picture_files.finish(temp, final)
     if rows:
-        logger.info("Moved %d picture(s) out of the database into %s", len(rows), pictures)
+        logger.info(t("terminal.storage.moved", count=len(rows), folder=pictures))
 
 
 MIGRATIONS: tuple[tuple[Step, ...], ...] = (
@@ -135,6 +136,8 @@ MIGRATIONS: tuple[tuple[Step, ...], ...] = (
         "ALTER TABLE servers ADD COLUMN default_message TEXT",
         "ALTER TABLE servers ADD COLUMN default_belated TEXT",
     ),
+    # 9: whether a pack's days follow the server's time zone instead of its own.
+    ("ALTER TABLE server_packs ADD COLUMN server_zone INTEGER NOT NULL DEFAULT 0",),
 )
 
 LATEST = len(MIGRATIONS)
@@ -149,10 +152,7 @@ async def prepare(db: aiosqlite.Connection, path: Path | str) -> None:
     """Refuse databases from newer code, and back up ones that are about to change."""
     version = await schema_version(db)
     if version > LATEST:
-        raise RuntimeError(
-            f"The database is version {version}, but this code only knows up to {LATEST}. "
-            "Update the bot."
-        )
+        raise RuntimeError(t("terminal.database.too_new", version=version, latest=LATEST))
     if version == LATEST:
         return
     async with db.execute("SELECT 1 FROM sqlite_master WHERE name = 'servers'") as cursor:
@@ -167,7 +167,7 @@ async def prepare(db: aiosqlite.Connection, path: Path | str) -> None:
         await db.backup(target)
     finally:
         target.close()
-    logger.info("Backed up the database to %s before upgrading it", backup.name)
+    logger.info(t("terminal.database.backed_up", file=backup.name))
 
 
 async def upgrade(db: aiosqlite.Connection, pictures: Path) -> None:

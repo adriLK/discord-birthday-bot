@@ -12,11 +12,13 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from scripts.text import t
+
 
 class Template(commands.Cog, name="template"):
-    @app_commands.command(name="test", description="Check that the bot is working.")
+    @app_commands.command(name="test", description=t("test.command.description"))
     async def test(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message("The bot is working!")
+        await interaction.response.send_message(t("test.reply"))
 
 
 async def setup(bot: commands.Bot) -> None:

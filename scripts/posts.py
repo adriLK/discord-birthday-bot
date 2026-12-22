@@ -16,6 +16,7 @@ from scripts.packs import (
     Pack,
 )
 from scripts.store import Server
+from scripts.text import t
 
 DEFAULT_COLOR = 0xF47FFF
 PACK_POST_SIZE = 10  # Discord's limit on cards in one message.
@@ -63,24 +64,27 @@ def build(
 def pack_message(pack: Pack, entry: Entry, day: date) -> str | None:
     """
     The line under a pack birthday: the pack's own message, or the default. None if
-    it mentions the year, place or farm of birth and the entry has none.
+    it mentions the year, town or birthplace and the entry has none.
     """
     template = pack.message or DEFAULT_MESSAGE
     values = {"name": messages.plain(entry.name), "date": dates.format_day(day.month, day.day)}
     values["they_were"] = PRONOUNS.get(entry.pronoun, PRONOUNS["they"])
-    # {in_location} is for sentences that read fine without a place.
-    values["in_location"] = ""
-    if entry.location:
-        values["location"] = messages.plain(entry.location)
-        values["in_location"] = f" in {values['location']}"
-    values["at_farm"] = ""
-    if entry.farm:
-        values["farm"] = messages.plain(entry.farm)
-        values["at_farm"] = f" at {values['farm']}"
+    # {in_birth_region} is for sentences that read fine without a place.
+    values["in_birth_region"] = ""
+    if entry.birth_region:
+        values["birth_region"] = messages.plain(entry.birth_region)
+        values["in_birth_region"] = t(
+            "pack_post.in_birth_region", birth_region=values["birth_region"]
+        )
+    values["at_birthplace"] = ""
+    if entry.birthplace:
+        values["birthplace"] = messages.plain(entry.birthplace)
+        values["at_birthplace"] = t("pack_post.at_birthplace", birthplace=values["birthplace"])
     if entry.year is not None and day.year > entry.year:
         years = day.year - entry.year
         values["year"] = str(entry.year)
-        values["years"] = f"{years} {'year' if years == 1 else 'years'}"
+        key = "pack_post.one_year" if years == 1 else "pack_post.many_years"
+        values["years"] = t(key, count=years)
     pattern = re.compile(r"\{(%s)\}" % "|".join(PLACEHOLDERS), re.IGNORECASE)
     if any(word.lower() not in values for word in pattern.findall(template)):
         return None
@@ -136,17 +140,14 @@ def problems(
 ) -> list[str]:
     """Reasons a real post would fail, or look different from what was chosen."""
     if server.channel_id is None:
-        return ["Announcements are off until you set a channel with `/settings`."]
+        return [t("problem.no_channel")]
     if channel is None:
-        return ["The announcement channel no longer exists. Set one with `/settings`."]
+        return [t("problem.channel_gone")]
     allowed = channel.permissions_for(guild.me)
     if not (allowed.view_channel and allowed.send_messages):
-        return [f"I can't post in {channel.mention}."]
+        return [t("problem.cannot_post", channel=channel.mention)]
     if not allowed.embed_links:
-        return [f"I need Embed Links in {channel.mention}. Until then I'll post plain text."]
+        return [t("problem.no_embeds", channel=channel.mention)]
     if server.pictures and not allowed.attach_files:
-        return [
-            f"I need Attach Files in {channel.mention} to post members' pictures. "
-            "Until then I'll post cards without them."
-        ]
+        return [t("problem.no_files", channel=channel.mention)]
     return []

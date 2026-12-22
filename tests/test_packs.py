@@ -327,7 +327,7 @@ def admin(world):
 
 
 async def preview(world, *args):
-    cog = PacksCog(world.bot, world.store, world.cog.packs)
+    cog = PacksCog(world.bot, world.store, world.cog.packs, clock=lambda: world.now)
     i = world.interaction()
     await cog.preview.callback(cog, i, *args)
     assert i.response.send_message.call_args.kwargs["ephemeral"] is True
@@ -346,18 +346,34 @@ async def test_preview_shows_a_random_entry_and_records_nothing(on, monkeypatch)
     assert len(sent(on)) == 1  # The real post still goes out.
 
 
+async def test_preview_can_show_the_next_birthday(on):
+    on.now = utc("2027-01-05T12:00")  # Past December 20, so Lincoln is next.
+    post, notes = await preview(on, "presidents", "next")
+    [card] = post.kwargs["embeds"]
+    assert "Abraham Lincoln" in card.description
+    assert "on February 12" in notes
+    assert not await on.store.was_pack_announced(GUILD, "presidents", "lincoln", 2027)
+
+
+async def test_the_next_birthday_includes_everyone_on_that_day(on):
+    on.now = utc("2026-12-20T12:00")
+    post, notes = await preview(on, "presidents", "next")
+    assert len(post.kwargs["embeds"]) == 2
+    assert "today" in notes
+
+
 async def test_preview_pages_go_through_everyone(world):
     world.cog.packs["presidents"] = make(
         entries=[packs.Entry(f"p{n:02}", f"P{n:02}", 3, n + 1, URL if n else None) for n in range(12)]
     )
-    first, notes = await preview(world, "presidents", 1)
+    first, notes = await preview(world, "presidents", "random", 1)
     assert first.kwargs["content"] == "Presidents, page 1 of 2"
     assert len(first.kwargs["embeds"]) == 10
     assert first.kwargs["embeds"][0].description == "March 1"
     assert "1 on this page have no picture link" in notes
-    second, _ = await preview(world, "presidents", 2)
+    second, _ = await preview(world, "presidents", "random", 2)
     assert [e.title for e in second.kwargs["embeds"]] == ["P10", "P11"]
-    past, _ = await preview(world, "presidents", 3)
+    past, _ = await preview(world, "presidents", "random", 3)
     assert "only has 2" in past.args[0]
 
 
@@ -386,24 +402,120 @@ async def test_only_admins_change_packs(world, admin):
 
 
 def test_the_default_line_names_the_place_of_birth():
-    entry = packs.Entry("a", "A", 12, 20, year=1800, pronoun="he", location="Niles, Ohio")
+    entry = packs.Entry("a", "A", 12, 20, year=1800, pronoun="he", birth_region="Niles, Ohio")
     assert line(entry) == "He was born in Niles, Ohio 226 years ago, in 1800."
 
 
-def test_a_message_that_needs_a_missing_location_is_left_off():
+def test_a_message_that_needs_a_missing_birth_region_is_left_off():
     entry = packs.Entry("a", "A", 12, 20, year=1800)
-    assert line(entry, message="Born in {location}.") is None
+    assert line(entry, message="Born in {birth_region}.") is None
 
 
-def test_the_location_column_is_read(tmp_path):
+def test_the_birth_region_column_is_read(tmp_path):
     source = tmp_path / "t.csv"
     source.write_text(
-        '# name: T\nid,name,month,day,image_url,location\na,Ann,1,1,,"Niles, Ohio"\nb,Bo,1,1,,\n',
+        '# name: T\nid,name,month,day,image_url,birth_region\na,Ann,1,1,,"Niles, Ohio"\nb,Bo,1,1,,\n',
         encoding="utf-8",
     )
-    assert [e.location for e in packs.read(source).entries] == ["Niles, Ohio", None]
+    assert [e.birth_region for e in packs.read(source).entries] == ["Niles, Ohio", None]
 
 
-def test_the_default_line_names_the_farm():
-    entry = packs.Entry("a", "A", 12, 20, year=1995, location="Monbetsu, Hokkaido", farm="Arai Farm")
+def test_the_default_line_names_the_birthplace():
+    entry = packs.Entry("a", "A", 12, 20, year=1995, birth_region="Monbetsu, Hokkaido", birthplace="Arai Farm")
     assert line(entry) == "They were born at Arai Farm in Monbetsu, Hokkaido 31 years ago, in 1995."
+
+
+async def japanese(world):
+    """One entry on December 21 in a pack on Japan's time; 12:00 UTC is still the 20th."""
+    entries = [packs.Entry("a", "Ann", 12, 21)]
+    world.cog.packs["jp"] = packs.make("jp", "Japan", "", entries, timezone="asia/tokyo")
+    await world.store.set_channel(GUILD, CHANNEL)
+    await world.store.enable_pack(GUILD, "jp", utc("2026-12-01T00:00"))
+
+
+async def test_a_pack_follows_its_own_time_zone_by_default(world):
+    await japanese(world)
+    world.now = utc("2026-12-20T14:59")
+    await world.cog.check_packs()
+    assert not sent(world)
+    world.now = utc("2026-12-20T15:00")  # Midnight in Tokyo.
+    await world.cog.check_packs()
+    [post] = sent(world)
+    assert post["embeds"][0].description.startswith("Today, December 21")
+
+
+async def test_a_pack_can_follow_the_server_instead(world):
+    await japanese(world)
+    cog = PacksCog(world.bot, world.store, world.cog.packs)
+    i = world.interaction()
+    i.permissions = discord.Permissions(manage_guild=True)
+    await cog.timezone.callback(cog, i, "jp", "server")
+    assert "server's time zone, UTC" in i.response.send_message.call_args.args[0]
+    world.now = utc("2026-12-20T15:00")
+    await world.cog.check_packs()
+    assert not sent(world)
+    world.now = utc("2026-12-21T00:00")
+    await world.cog.check_packs()
+    assert len(sent(world)) == 1
+
+
+def test_a_pack_time_zone_must_exist():
+    with pytest.raises(packs.PackError):
+        packs.make("a", "A", "", [packs.Entry("a", "A", 1, 1)], timezone="Mars/Base")
+
+
+async def timezone_command(world, *args, manage=True):
+    cog = PacksCog(world.bot, world.store, world.cog.packs)
+    i = world.interaction()
+    i.permissions = discord.Permissions(manage_guild=manage)
+    await cog.timezone.callback(cog, i, *args)
+    return i.response.send_message.call_args.args[0]
+
+
+async def test_the_pack_time_zone_command_shows_and_changes_the_choice(world):
+    await japanese(world)
+    assert "its own time zone, Asia/Tokyo" in await timezone_command(world, "jp")
+    await timezone_command(world, "jp", "server")
+    assert "the server's time zone" in await timezone_command(world, "jp")
+    assert "its own time zone" in await timezone_command(world, "jp", "pack")
+    assert await world.store.server_zone_packs(GUILD) == set()
+
+
+async def test_the_pack_time_zone_command_refuses(world):
+    await japanese(world)
+    assert "Manage Server" in await timezone_command(world, "jp", "server", manage=False)
+    assert "isn't on" in await timezone_command(world, "presidents", "server")
+    world.cog.packs["presidents"] = make()
+    await world.store.enable_pack(GUILD, "presidents", utc("2026-12-01T00:00"))
+    assert "no time zone of its own" in await timezone_command(world, "presidents", "server")
+    assert await world.store.server_zone_packs(GUILD) == set()
+
+
+async def test_turning_a_pack_off_resets_its_time_zone(world):
+    await japanese(world)
+    await timezone_command(world, "jp", "server")
+    await world.store.disable_pack(GUILD, "jp")
+    await world.store.enable_pack(GUILD, "jp", utc("2026-12-01T00:00"))
+    assert await world.store.server_zone_packs(GUILD) == set()
+
+
+async def test_packs_on_different_clocks_are_posted_separately_when_one_is_late(world):
+    await japanese(world)
+    world.cog.packs["here"] = packs.make("here", "Here", "", [packs.Entry("b", "Bo", 12, 21)])
+    await world.store.enable_pack(GUILD, "here", utc("2026-12-01T00:00"))
+    world.now = utc("2026-12-21T16:00")  # December 22 in Tokyo, still the 21st in UTC.
+    await world.cog.check_packs()
+    first, second = [post["embeds"][0].description for post in sent(world)]
+    assert first.startswith("Today, December 21")
+    assert not second.startswith("Today")
+
+
+def test_a_misspelled_header_line_is_reported(tmp_path, caplog):
+    source = tmp_path / "t.csv"
+    source.write_text(
+        "# name: T\n# timezon: Asia/Tokyo\n#,,,,\nid,name,month,day,image_url\na,Ann,1,1,\n",
+        encoding="utf-8",
+    )
+    assert packs.read(source).timezone is None  # Still loaded.
+    [warning] = caplog.messages
+    assert "t.csv" in warning and "timezon" in warning

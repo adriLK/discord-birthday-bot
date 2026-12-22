@@ -3,6 +3,7 @@
 import logging
 import math
 import random
+from datetime import date
 
 import discord
 from discord import app_commands
@@ -10,9 +11,10 @@ from discord.ext import commands
 
 from cogs.birthday import MAX_CHOICES, reply
 from cogs.settings import missing_text
-from scripts import dates, messages, posts, zones
+from scripts import dates, messages, posts
 from scripts.packs import Entry, Pack
 from scripts.store import BirthdayStore, Server
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.packs")
 
@@ -33,90 +35,154 @@ def matching(
 class PacksCog(
     commands.GroupCog,
     group_name="packs",
-    group_description="Birthday packs: characters, famous people and more.",
+    group_description=t("packs.command.group"),
 ):
     def __init__(
-        self, bot: commands.Bot, store: BirthdayStore, packs: dict[str, Pack]
+        self,
+        bot: commands.Bot,
+        store: BirthdayStore,
+        packs: dict[str, Pack],
+        clock=discord.utils.utcnow,
     ) -> None:
         self.bot = bot
         self.store = store
         self.packs = packs
+        self.clock = clock
 
-    @app_commands.command(name="list", description="List the birthday packs and which are on.")
+    @app_commands.command(name="list", description=t("packs.list.command.description"))
     async def list_packs(self, interaction: discord.Interaction) -> None:
         enabled = await self.store.enabled_packs(interaction.guild_id)
+        use_server = await self.store.server_zone_packs(interaction.guild_id)
         lines = []
         for pack in self.packs.values():
-            state = "**on**" if pack.id in enabled else "off"
-            about = f": {messages.plain(pack.description)}" if pack.description else ""
+            state = t("packs.list.on" if pack.id in enabled else "packs.list.off")
+            about = ""
+            if pack.description:
+                about = t("packs.list.about", description=messages.plain(pack.description))
+            if pack.timezone:
+                zone = t("packs.list.server_zone") if pack.id in use_server else pack.timezone
+                state = t("packs.list.with_zone", state=state, zone=zone)
             lines.append(
-                f"{messages.plain(pack.name)} (`{pack.id}`, {len(pack.entries)}), {state}{about}"
+                t(
+                    "packs.list.line",
+                    name=messages.plain(pack.name),
+                    id=pack.id,
+                    count=len(pack.entries),
+                    state=state,
+                    about=about,
+                )
             )
         lines += [
-            f"`{pack_id}`, **on**, but its file is missing"
+            t("packs.list.missing_file", id=pack_id)
             for pack_id in enabled
             if pack_id not in self.packs
         ]
-        text = "\n".join(lines) or "There are no birthday packs. Whoever runs the bot can add them."
+        text = "\n".join(lines) or t("packs.list.empty")
         await reply(interaction, text[: messages.POST_LIMIT])
 
-    @app_commands.command(name="enable", description="Admin: announce a pack's birthdays here.")
-    @app_commands.describe(pack="Which pack")
+    @app_commands.command(name="enable", description=t("packs.enable.command.description"))
+    @app_commands.describe(pack=t("packs.enable.command.pack"))
     async def enable(self, interaction: discord.Interaction, pack: str) -> None:
         if not interaction.permissions.manage_guild:
             await reply(interaction, missing_text(["manage_guild"]))
             return
         chosen = self.packs.get(pack)
         if chosen is None:
-            await reply(interaction, "There is no pack by that name. Pick one from the list.")
+            await reply(interaction, t("packs.enable.unknown"))
             return
         guild = interaction.guild
         name = messages.plain(chosen.name)
         if not await self.store.enable_pack(guild.id, chosen.id, discord.utils.utcnow()):
-            await reply(interaction, f"**{name}** is already on.")
+            await reply(interaction, t("packs.enable.already", pack=name))
             return
         server = await self.store.server(guild.id)
         channel = guild.get_channel(server.channel_id) if server.channel_id else None
-        lines = [f"**{name}** is on. Its birthdays are announced from today."]
+        lines = [t("packs.enable.done", pack=name)]
+        if chosen.timezone:
+            lines.append(t("packs.enable.zone_note", pack_zone=chosen.timezone))
         lines += posts.problems(server, guild, channel)
         await reply(interaction, "\n".join(lines))
 
-    @app_commands.command(name="disable", description="Admin: stop announcing a pack here.")
-    @app_commands.describe(pack="Which pack")
+    @app_commands.command(name="disable", description=t("packs.disable.command.description"))
+    @app_commands.describe(pack=t("packs.disable.command.pack"))
     async def disable(self, interaction: discord.Interaction, pack: str) -> None:
         if not interaction.permissions.manage_guild:
             await reply(interaction, missing_text(["manage_guild"]))
             return
         if await self.store.disable_pack(interaction.guild_id, pack):
-            await reply(interaction, f"Turned off `{pack}`.")
+            await reply(interaction, t("packs.disable.done", id=pack))
         else:
-            await reply(interaction, "That pack isn't on. Pick one from the list.")
+            await reply(interaction, t("packs.disable.not_on"))
 
-    @app_commands.command(name="preview", description="Admin: privately see a pack's posts.")
+    @app_commands.command(name="timezone", description=t("packs.timezone.command.description"))
     @app_commands.describe(
-        pack="Which pack. It doesn't have to be on.",
-        page="Leave empty for a random entry, or go through everyone to check pictures",
+        pack=t("packs.timezone.command.pack"),
+        use=t("packs.timezone.command.use"),
+    )
+    @app_commands.choices(
+        use=[
+            app_commands.Choice(name=t("packs.timezone.command.choice_pack"), value="pack"),
+            app_commands.Choice(name=t("packs.timezone.command.choice_server"), value="server"),
+        ]
+    )
+    async def timezone(
+        self, interaction: discord.Interaction, pack: str, use: str | None = None
+    ) -> None:
+        if not interaction.permissions.manage_guild:
+            await reply(interaction, missing_text(["manage_guild"]))
+            return
+        chosen = self.packs.get(pack)
+        guild_id = interaction.guild_id
+        if chosen is None or pack not in await self.store.enabled_packs(guild_id):
+            await reply(interaction, t("packs.disable.not_on"))
+            return
+        name = messages.plain(chosen.name)
+        if not chosen.timezone:
+            text = t("packs.timezone.no_own_zone", pack=name)
+            await reply(interaction, text)
+            return
+        if use is not None:
+            await self.store.set_pack_zone(guild_id, pack, use == "server")
+        server = await self.store.server(guild_id)
+        use_server = pack in await self.store.server_zone_packs(guild_id)
+        key = "packs.timezone.uses_server" if use_server else "packs.timezone.uses_own"
+        zone = chosen.zone(server.timezone, use_server).key
+        await reply(interaction, t(key, pack=name, zone=zone))
+
+    @app_commands.command(name="preview", description=t("packs.preview.command.description"))
+    @app_commands.describe(
+        pack=t("packs.preview.command.pack"),
+        show=t("packs.preview.command.show"),
+        page=t("packs.preview.command.page"),
+    )
+    @app_commands.choices(
+        show=[
+            app_commands.Choice(name=t("packs.preview.command.choice_random"), value="random"),
+            app_commands.Choice(name=t("packs.preview.command.choice_next"), value="next"),
+        ]
     )
     @app_commands.checks.has_permissions(manage_guild=True)
     async def preview(
         self,
         interaction: discord.Interaction,
         pack: str,
+        show: str = "random",
         page: app_commands.Range[int, 1] | None = None,
     ) -> None:
         chosen = self.packs.get(pack)
         if chosen is None:
-            await reply(interaction, "There is no pack by that name. Pick one from the list.")
+            await reply(interaction, t("packs.enable.unknown"))
             return
         guild = interaction.guild
         server = await self.store.server(guild.id)
         channel = guild.get_channel(server.channel_id) if server.channel_id else None
         if page is None:
-            post, notes = self.random_post(server, guild, channel, chosen)
+            make = self.next_post if show == "next" else self.random_post
+            post, notes = await make(server, guild, channel, chosen)
         else:
             pages = math.ceil(len(chosen.entries) / posts.PACK_POST_SIZE)
             if page > pages:
-                await reply(interaction, f"That pack only has {pages} page(s).")
+                await reply(interaction, t("packs.preview.too_far", pages=pages))
                 return
             post, notes = self.page_post(server, guild, chosen, page, pages)
         await interaction.response.send_message(
@@ -125,7 +191,7 @@ class PacksCog(
         notes += posts.problems(server, guild, channel)
         await interaction.followup.send("\n".join(notes), ephemeral=True)
 
-    def random_post(
+    async def random_post(
         self,
         server: Server,
         guild: discord.Guild,
@@ -133,11 +199,38 @@ class PacksCog(
         pack: Pack,
     ) -> tuple[dict, list[str]]:
         """One entry picked at random, as it will look on its next birthday."""
-        today = discord.utils.utcnow().astimezone(zones.resolve(None, server.timezone)).date()
+        today = await self.today(server, pack)
         entry = random.choice(pack.entries)
         day = dates.next_occurrence(entry.month, entry.day, today)
         post = posts.build_pack(server, guild, channel, [(pack, entry)], belated=False, day=day)
-        return post, ["That's a preview of a random entry. Nothing was recorded."]
+        return post, [t("packs.preview.random_note")]
+
+    async def next_post(
+        self,
+        server: Server,
+        guild: discord.Guild,
+        channel: discord.abc.GuildChannel | None,
+        pack: Pack,
+    ) -> tuple[dict, list[str]]:
+        """The pack's next birthday, today included, with everyone who shares it."""
+        today = await self.today(server, pack)
+        days = [(dates.next_occurrence(e.month, e.day, today), e) for e in pack.entries]
+        day = min(when for when, _ in days)
+        due = [(pack, entry) for when, entry in days if when == day]
+        shown = due[: posts.PACK_POST_SIZE]
+        post = posts.build_pack(server, guild, channel, shown, belated=False, day=day)
+        if day == today:
+            when = t("packs.preview.when_today")
+        else:
+            when = t("packs.preview.when_date", date=dates.format_day(day.month, day.day))
+        notes = [t("packs.preview.next_note", when=when)]
+        if len(due) > len(shown):
+            notes.append(t("packs.preview.more", count=len(due) - len(shown)))
+        return post, notes
+
+    async def today(self, server: Server, pack: Pack) -> date:
+        use_server = pack.id in await self.store.server_zone_packs(server.guild_id)
+        return self.clock().astimezone(pack.zone(server.timezone, use_server)).date()
 
     def page_post(
         self, server: Server, guild: discord.Guild, pack: Pack, page: int, pages: int
@@ -151,20 +244,22 @@ class PacksCog(
         post = posts.build_pack(
             server, guild, None, shown, belated=False, day=dates.occurrence(first.month, first.day, 2000)
         )
-        post["content"] = f"{messages.plain(pack.name)}, page {page} of {pages}"
+        post["content"] = t(
+            "packs.preview.page_title", pack=messages.plain(pack.name), page=page, pages=pages
+        )
         for embed, (_, entry) in zip(post["embeds"], shown):
             born = dates.format_day(entry.month, entry.day)
             if entry.year is not None:
-                born += f", {entry.year}"
-            # The name, date, year, pronoun, farm and place, so that they can all be checked.
+                born = t("packs.preview.born", date=born, year=entry.year)
+            # The name, date, year, pronoun, birthplace and town, so that they can all be checked.
             embed.title = messages.plain(entry.name)
-            location = messages.plain(entry.location) if entry.location else None
-            farm = messages.plain(entry.farm) if entry.farm else None
-            embed.description = " · ".join(filter(None, (born, entry.pronoun, farm, location)))
+            birth_region = messages.plain(entry.birth_region) if entry.birth_region else None
+            birthplace = messages.plain(entry.birthplace) if entry.birthplace else None
+            embed.description = " · ".join(filter(None, (born, entry.pronoun, birthplace, birth_region)))
         missing = sum(1 for _, entry in shown if not entry.image_url)
-        notes = ["An empty space where a picture should be means its link doesn't work."]
+        notes = [t("packs.preview.broken_pictures")]
         if missing:
-            notes.append(f"{missing} on this page have no picture link.")
+            notes.append(t("packs.preview.no_link", count=missing))
         return post, notes
 
     @preview.autocomplete("pack")
@@ -182,6 +277,7 @@ class PacksCog(
             [(p.name, p.id) for p in self.packs.values() if p.id not in enabled], current
         )
 
+    @timezone.autocomplete("pack")
     @disable.autocomplete("pack")
     async def on_choices(
         self, interaction: discord.Interaction, current: str
@@ -198,8 +294,8 @@ class PacksCog(
         if isinstance(error, app_commands.MissingPermissions):
             text = missing_text(error.missing_permissions)
         else:
-            logger.error("A /packs command failed", exc_info=error)
-            text = "Something went wrong. Please try again."
+            logger.error(t("terminal.announce.command_failed", command="packs"), exc_info=error)
+            text = t("common.error")
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True)
         else:

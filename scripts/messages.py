@@ -4,10 +4,12 @@ import re
 
 from discord.utils import escape_markdown
 
+from scripts import dates
 from scripts.store import Server
+from scripts.text import t
 
-DEFAULT_MESSAGE = "Today, {date}, is {name}'s birthday! 🎂"
-DEFAULT_BELATED = "{date} was {name}'s birthday! 🎂"
+DEFAULT_MESSAGE = t("post.default")
+DEFAULT_BELATED = t("post.default_late")
 
 INPUT_LIMIT = 1000  # What the pop-up accepts.
 # The default message is short, so that ten pack cards fit in one post.
@@ -16,7 +18,7 @@ DEFAULT_RESULT_LIMIT = 500  # With the placeholders filled in.
 POST_LIMIT = 2000  # Discord's limit on a message.
 
 # The longest each placeholder can become. Escaping can double a name.
-_LONGEST = {"user": 23, "name": 32 * 2, "server": 100 * 2, "date": len("September 30")}
+_LONGEST = {"user": 23, "name": 32 * 2, "server": 100 * 2, "date": max(len(dates.format_day(m, 30)) for m in range(1, 13))}
 # Any capitalization works, so {Date} is the same as {date}.
 _PLACEHOLDER = re.compile(r"\{(user|name|server|date)\}", re.IGNORECASE)
 _BRACED_WORD = re.compile(r"\{(\w+)\}")
@@ -74,7 +76,7 @@ def pings(text: str) -> bool:
 
 
 PICTURE_LIMIT = 2 * 1024 * 1024  # Bytes. Every member may have one, so it's modest.
-PICTURE_KINDS = "PNG, JPEG, GIF or WebP"
+PICTURE_KINDS = t("birthday.picture.kinds")
 
 
 def sniff_image(data: bytes) -> str | None:

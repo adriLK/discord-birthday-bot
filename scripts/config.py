@@ -5,6 +5,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from scripts.text import t
+
 GB = 1024**3
 
 logger = logging.getLogger("discord_bot.config")
@@ -33,16 +35,10 @@ class Config:
 def default_file() -> str:
     """The text of a new config.toml. It is written from the defaults, so the two can't differ."""
     defaults = Config()
-    return (
-        "# Settings for the bot. Restart the bot after changing this file.\n"
-        "# This file was made with the defaults. If you delete it, a new one is made.\n"
-        "\n"
-        "# The most space, in GB, that members' birthday pictures may use in total\n"
-        "# (1 GB is 1024 MB). When it's full, new pictures are refused until others are removed.\n"
-        f"picture_storage_gb = {defaults.picture_storage_gb:g}\n"
-        "\n"
-        "# Warn in the terminal once pictures use this percent of that space.\n"
-        f"warn_at_percent = {defaults.warn_at_percent}\n"
+    return t(
+        "terminal.config.new_file",
+        picture_storage_gb=f"{defaults.picture_storage_gb:g}",
+        warn_at_percent=defaults.warn_at_percent,
     )
 
 
@@ -57,7 +53,7 @@ def create_if_missing(path: Path) -> bool:
     except FileExistsError:
         return False
     except OSError as error:
-        logger.warning("Couldn't create %s, so the defaults are used: %s", path.name, error)
+        logger.warning(t("terminal.config.not_created", file=path.name, error=error))
         return False
     return True
 
@@ -73,23 +69,25 @@ def load(path: Path) -> Config:
     except FileNotFoundError:
         return Config()
     except OSError as error:
-        raise ConfigError(f"Couldn't read {path.name}: {error.strerror or error}") from error
+        message = t("terminal.config.unreadable", file=path.name, error=error.strerror or error)
+        raise ConfigError(message) from error
     try:
         values = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
-        raise ConfigError(f"{path.name} isn't valid: {error}") from error
+        raise ConfigError(t("terminal.config.invalid", file=path.name, error=error)) from error
 
     unknown = sorted(set(values) - {"picture_storage_gb", "warn_at_percent"})
     if unknown:
-        raise ConfigError(f"{path.name} has a setting I don't know: {', '.join(unknown)}")
+        names = ", ".join(unknown)
+        raise ConfigError(t("terminal.config.unknown_setting", file=path.name, names=names))
 
     config = Config(**values)
     if not _number(config.picture_storage_gb) or not 0 < config.picture_storage_gb < 1e6:
-        raise ConfigError(f"picture_storage_gb in {path.name} must be a number above 0.")
+        raise ConfigError(t("terminal.config.bad_storage", file=path.name))
     if (
         not isinstance(config.warn_at_percent, int)
         or isinstance(config.warn_at_percent, bool)
         or not 1 <= config.warn_at_percent <= 100
     ):
-        raise ConfigError(f"warn_at_percent in {path.name} must be a whole number, 1 to 100.")
+        raise ConfigError(t("terminal.config.bad_percent", file=path.name))
     return config

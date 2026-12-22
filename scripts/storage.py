@@ -4,32 +4,35 @@ import logging
 
 from scripts.config import Config
 from scripts.store import BirthdayStore
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.storage")
 
 
 def size(amount: int) -> str:
-    return f"{amount / 1024**3:.2f} GB" if amount >= 1024**3 else f"{amount / 1024**2:.2f} MB"
+    if amount >= 1024**3:
+        return t("terminal.storage.gb", amount=f"{amount / 1024**3:.2f}")
+    return t("terminal.storage.mb", amount=f"{amount / 1024**2:.2f}")
 
 
 async def report(store: BirthdayStore, config: Config) -> None:
     """Show the total in the terminal, and warn when it's close to the limit."""
     count, used = await store.picture_totals()
     limit = config.picture_limit
-    noun = "picture" if count == 1 else "pictures"
+    noun = t("terminal.storage.one_picture" if count == 1 else "terminal.storage.many_pictures")
     percent = used * 100 // limit
     logger.info(
-        "Birthday pictures: %d saved %s, %s of the %s limit (%d%%)",
-        count, noun, size(used), size(limit), percent,
+        t(
+            "terminal.storage.report",
+            count=count,
+            noun=noun,
+            used=size(used),
+            limit=size(limit),
+            percent=percent,
+        )
     )
     if used >= limit:
-        logger.warning(
-            "Birthday picture storage is full. New pictures are refused. Remove some, "
-            "or raise picture_storage_gb in config.toml and restart the bot."
-        )
+        logger.warning(t("terminal.storage.full"))
     elif used >= config.picture_warning:
-        logger.warning(
-            "Birthday picture storage is %d%% full (%s of %s). When it's full, new pictures "
-            "are refused. Raise picture_storage_gb in config.toml to make room.",
-            percent, size(used), size(limit),
-        )
+        values = {"percent": percent, "used": size(used), "limit": size(limit)}
+        logger.warning(t("terminal.storage.nearly_full", **values))

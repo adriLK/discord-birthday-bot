@@ -17,7 +17,8 @@ A Discord bot that saves members' birthdays and congratulates them at midnight i
 | `/settings setting [value]` | Manage Server (the role also needs Manage Roles) | Change a server setting, chosen by name: announcement channel, time zone, birthday messages, default message, card color, member pictures or birthday role. Give no value to see the current one. |
 | `/packs list` | Everyone | List the birthday packs and which are on here |
 | `/packs enable pack` / `/packs disable pack` | Manage Server | Turn a birthday pack on or off |
-| `/packs preview pack [page]` | Manage Server | Privately see the card for a random entry, or go through its cards 10 at a time to check pictures. The pack doesn't have to be on. |
+| `/packs timezone pack [use]` | Manage Server | Choose whether an enabled pack's days follow its own time zone (the default) or the server's. Give no `use` to see the current choice. |
+| `/packs preview pack [show] [page]` | Manage Server | Privately see the card for a random entry or the next upcoming birthday (`show`), or go through its cards 10 at a time to check pictures (`page`). The pack doesn't have to be on. |
 | `/test` | Everyone | Check that the bot is working |
 
 Announcements are off until an admin runs `/settings setting:Announcement channel channel:#birthdays`.
@@ -64,7 +65,7 @@ An admin can let members add their own picture to their birthday card with `/set
 
 A pack is a list of birthdays that belong to no Discord user, such as a franchise's characters or U.S. presidents. Each is its own CSV file in the `packs` folder. Whoever runs the bot adds them, and each server chooses which to turn on. None are on until then.
 
-- Pack birthdays are posted in the announcement channel from midnight in the **server's** time zone. Each gets a card worded and laid out like a member's, with the picture at full width and the pack's name underneath. There is no avatar. All of a day's pack birthdays share one message (up to 10 cards a message), and members' birthdays are still posted separately.
+- Pack birthdays are posted in the announcement channel from midnight in the **pack's** time zone, or the server's for a pack without one. `/packs timezone` switches a pack to the server's; turning the pack off resets that. So a pack on Japan's time posts "Today, May 2" while it is still May 1 in the Americas. Each gets a card worded and laid out like a member's, with the picture at full width and the pack's name underneath. There is no avatar. Pack birthdays due on the same day share one message (up to 10 cards a message); packs in different time zones may be posted separately, and members' birthdays are still posted separately.
 - Pack posts ping nobody, give no role, and don't use the server's added birthday messages.
 - Turning a pack on doesn't announce days that have already passed, and turning it off and on again doesn't repeat a post.
 - Pictures are `https://` links that Discord loads itself; the bot never downloads them. A link that stops working just leaves the card without a picture. The `pictures` setting is about members' own pictures and doesn't affect packs.
@@ -76,7 +77,7 @@ A pack is a list of birthdays that belong to no Discord user, such as a franchis
    ```text
    # name: US Presidents
    # description: A sample of U.S. presidents
-   id,name,month,day,image_url,year,pronoun,location,farm
+   id,name,month,day,image_url,year,pronoun,birth_region,birthplace
    james-polk,James K. Polk,11,2,https://example.com/polk.jpg,1795,he,"Pineville, North Carolina",
    ```
 
@@ -84,13 +85,15 @@ A pack is a list of birthdays that belong to no Discord user, such as a franchis
 
    - `year` is the year of birth (1 or later). With it, the card adds a second line, such as "He was born 231 years ago, in 1795." Without it, that line is left off.
    - `pronoun` is `he`, `she`, `they` or `it`, used in that sentence. Left empty, it says "They were".
-   - `location` is the place of birth, up to 100 characters. The second line then reads "He was born in Pineville, North Carolina 231 years ago, in 1795." A place with a comma needs quotes in a text editor; spreadsheets add them for you.
-   - `farm` is where a racehorse was bred, up to 100 characters. The line then reads "born at Shadai Farm in Chitose, Hokkaido".
+   - `birth_region` is the town, state or country of birth, up to 100 characters. The second line then reads "He was born in Pineville, North Carolina 231 years ago, in 1795." A place with a comma needs quotes in a text editor; spreadsheets add them for you.
+   - `birthplace` is the named place of birth, such as the farm a racehorse was bred at, up to 100 characters. The line then reads "born at Shadai Farm in Chitose, Hokkaido".
+
+   A pack can have its own time zone, with a line above the column line such as `# timezone: Asia/Tokyo`. Umamusume uses that one.
 
    A pack can word that second line itself, with a line above the column line:
 
    ```text
-   # message: The IRL racehorse was born{at_farm}{in_location} {years} ago, in {year}.
+   # message: The IRL racehorse was born{at_birthplace}{in_birth_region} {years} ago, in {year}.
    ```
 
    | Placeholder | Becomes |
@@ -98,18 +101,24 @@ A pack is a list of birthdays that belong to no Discord user, such as a franchis
    | `{year}` | The year of birth |
    | `{years}` | How long ago that was, such as "31 years" |
    | `{they_were}` | "He was", "She was", "They were" or "It was", from the entry's pronoun |
-   | `{location}` | The place of birth |
-   | `{in_location}` | " in " and the place, or nothing for an entry with no place |
-   | `{farm}` | The farm |
-   | `{at_farm}` | " at " and the farm, or nothing for an entry with no farm |
+   | `{birth_region}` | The region of birth |
+   | `{in_birth_region}` | " in " and the place, or nothing for an entry with no place |
+   | `{birthplace}` | The birthplace |
+   | `{at_birthplace}` | " at " and the birthplace, or nothing for an entry without one |
    | `{name}` | The entry's name |
    | `{date}` | The birthday, such as December 20 |
 
-   Without a `# message:` line it is `{they_were} born{at_farm}{in_location} {years} ago, in {year}.` A message that uses `{year}`, `{years}`, `{location}` or `{farm}` is left off entries without that detail; any other message is always shown. It can be up to 200 characters.
+   Without a `# message:` line it is `{they_were} born{at_birthplace}{in_birth_region} {years} ago, in {year}.` A message that uses `{year}`, `{years}`, `{birth_region}` or `{birthplace}` is left off entries without that detail; any other message is always shown. It can be up to 200 characters.
 
 2. Restart the bot. It reads the packs when it starts, so do this after any change to a CSV too. A file with a mistake is skipped, and the terminal says why.
 
 Only put in the folder pack files you trust.
+
+## Changing the wording
+
+Everything the bot says is in `lang/en.toml`, grouped by command, with a note above a line saying when it appears and what the `{words}` in it are. Edit it, run the tests, then restart the bot. Command and option names aren't in the file.
+
+The tests use their own frozen copy, `tests/wording.toml`, so rewording doesn't break them. They do check that `lang/en.toml` has the same entries, uses no placeholder the bot won't fill, and stays within Discord's length limits. A new entry goes in both files.
 
 ## Birthday role
 
@@ -121,7 +130,7 @@ Only put in the folder pack files you trust.
 
 **Anyone can get this role by saving today as their birthday.** For that reason:
 
-- Roles with moderator or admin permissions, server-wide or in any channel, are refused. If the role gains one later, it's taken back at the next check.
+- A role may only add everyday permissions, such as sending messages or joining voice. Roles with anything else, including moderator or admin permissions, server-wide or in any channel, are refused. If the role gains one later, it's taken back at the next check.
 - The admin choosing it can only choose a role below their own.
 - A role that opens up channels @everyone can't see, post in or join is allowed with a warning when it's chosen. Later changes to that access aren't flagged.
 - The bot can't see what other bots or AutoMod allow a role to do, so use a role made just for birthdays.
@@ -204,12 +213,14 @@ A member's birthday is kept if they leave the server, so it's still there if the
 ```text
 bot.py                      startup and shutdown
 config.toml                 the owner's settings, made on first run
+lang/en.toml                everything the bot says
 run.bat                     starts the bot on Windows
 cogs/birthday.py            commands and the announcement timer
 cogs/settings.py            the /settings command
 cogs/packs.py               the /packs commands
 cogs/template.py            /test
 scripts/dates.py          date rules
+scripts/text.py           reads lang/en.toml
 scripts/zones.py          time zone search and lookup
 scripts/store.py          SQLite storage
 scripts/packs.py          reads and writes birthday packs

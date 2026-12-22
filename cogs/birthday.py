@@ -1,7 +1,6 @@
 """The /birthday commands and the task that posts announcements."""
 
 import asyncio
-import calendar
 import logging
 import re
 from collections.abc import Callable
@@ -17,6 +16,7 @@ from scripts.message_modal import MessageModal
 from scripts.packs import Entry, Pack
 from scripts.role_manager import YIELD_EVERY, RoleManager
 from scripts.store import Birthday, BirthdayStore, NoBirthday, Server
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.birthday")
 
@@ -30,7 +30,7 @@ SHOW_USERS, SHOW_ALL = "users", "all"  # packs.RESERVED keeps packs from using t
 UPCOMING_LOOKUPS = 100  # Caps the API calls when many members have left.
 ROOM_LOOKUPS = 200  # Caps the API calls made to find pictures of people who left.
 
-MONTHS = [app_commands.Choice(name=calendar.month_name[m], value=m) for m in range(1, 13)]
+MONTHS = [app_commands.Choice(name=t(f"months.{m}"), value=m) for m in range(1, 13)]
 
 
 async def server_zone_choices(
@@ -47,8 +47,9 @@ async def user_zone_choices(
     interaction: discord.Interaction, current: str
 ) -> list[app_commands.Choice[str]]:
     choices = await server_zone_choices(interaction, current)
-    if current.strip().lower() in "server default":
-        default = app_commands.Choice(name="Server default", value=USE_SERVER_ZONE)
+    label = t("birthday.set.command.server_default")
+    if current.strip().lower() in label.lower():
+        default = app_commands.Choice(name=label, value=USE_SERVER_ZONE)
         choices = [default, *choices][:MAX_CHOICES]
     return choices
 
@@ -60,12 +61,12 @@ def parse_user_id(text: str) -> int | None:
     return value if value is not None and value < 2**63 else None
 
 
-NO_ROOM = (
-    "There isn't enough storage space for your picture right now, so it wasn't "
-    "saved. Try a smaller one, or ask whoever runs the bot to make more room."
-)
+NO_ROOM = t("birthday.picture.no_room")
 
-PERMISSION_NAMES = {"manage_guild": "Manage Server", "manage_roles": "Manage Roles"}
+PERMISSION_NAMES = {
+    "manage_guild": t("permission.manage_guild"),
+    "manage_roles": t("permission.manage_roles"),
+}
 
 
 async def reply(interaction: discord.Interaction, text: str) -> None:
@@ -76,7 +77,7 @@ async def reply(interaction: discord.Interaction, text: str) -> None:
 class BirthdayCog(
     commands.GroupCog,
     group_name="birthday",
-    group_description="Birthdays and their announcements.",
+    group_description=t("birthday.command.group"),
 ):
     def __init__(
         self,
@@ -113,11 +114,11 @@ class BirthdayCog(
 
     # Commands for everyone
 
-    @app_commands.command(name="set", description="Save or change your birthday.")
+    @app_commands.command(name="set", description=t("birthday.set.command.description"))
     @app_commands.describe(
-        month="The month you were born in",
-        day="The day of the month",
-        timezone="Only needed if yours differs from the server's. Type a city to search.",
+        month=t("birthday.set.command.month"),
+        day=t("birthday.set.command.day"),
+        timezone=t("birthday.set.command.timezone"),
     )
     @app_commands.choices(month=MONTHS)
     @app_commands.autocomplete(timezone=user_zone_choices)
@@ -129,8 +130,8 @@ class BirthdayCog(
         timezone: str | None = None,
     ) -> None:
         if not dates.is_valid(month.value, day):
-            name = calendar.month_name[month.value]
-            await reply(interaction, f"{name} doesn't have a day {day}.")
+            name = t(f"months.{month.value}")
+            await reply(interaction, t("birthday.set.no_such_day", month=name, day=day))
             return
 
         guild_id, user_id = interaction.guild_id, interaction.user.id
@@ -138,12 +139,12 @@ class BirthdayCog(
 
         override = existing.timezone if existing else None
         if timezone is not None:
-            if timezone.strip().lower() in (USE_SERVER_ZONE, "server default"):
+            if timezone.strip().lower() in (USE_SERVER_ZONE, t("birthday.set.command.server_default").lower()):
                 override = None
             elif (override := zones.canonical(timezone)) is None:
                 await reply(
                     interaction,
-                    "I don't know that time zone. Type a nearby major city and pick from the list.",
+                    t("birthday.set.unknown_timezone"),
                 )
                 return
 
@@ -164,25 +165,24 @@ class BirthdayCog(
 
         server = await self.store.server(guild_id)
         zone = zones.resolve(override, server.timezone)
-        source = "your setting" if override else "the server's default"
-        lines = [f"Saved **{dates.format_day(month, day)}**, using **{zone.key}** ({source})."]
+        source = t("birthday.set.source_own" if override else "birthday.set.source_server")
+        date_text = dates.format_day(month, day)
+        lines = [t("birthday.set.saved", date=date_text, zone=zone.key, source=source)]
         if (month, day) == (2, 29):
-            lines.append("In non-leap years it's celebrated on February 28.")
+            lines.append(t("birthday.set.leap_day"))
         today = now.astimezone(zone).date()
         upcoming = dates.next_occurrence(month, day, today)
         if server.channel_id is None:
-            lines.append("Announcements are off until an admin sets a channel with `/settings`.")
+            lines.append(t("birthday.set.no_channel"))
         elif await self.store.was_announced(birthday, upcoming):
-            lines.append(
-                f"You were already announced for {upcoming.year}, so it won't repeat "
-                f"until {upcoming.year + 1}."
-            )
+            year = upcoming.year
+            lines.append(t("birthday.set.already_announced", year=year, next_year=year + 1))
         elif upcoming == today:
-            lines.append("That's today! I'll announce it within 15 minutes.")
+            lines.append(t("birthday.set.today"))
         return lines
 
-    @app_commands.command(name="show", description="Show a birthday.")
-    @app_commands.describe(user="Whose birthday to show. Yours if left empty.")
+    @app_commands.command(name="show", description=t("birthday.show.command.description"))
+    @app_commands.describe(user=t("birthday.show.command.user"))
     async def show(
         self, interaction: discord.Interaction, user: discord.User | None = None
     ) -> None:
@@ -191,37 +191,38 @@ class BirthdayCog(
         birthday = await self.store.get(interaction.guild_id, target.id)
         if birthday is None:
             if is_self:
-                await reply(interaction, "You haven't saved one. Use `/birthday set`.")
+                await reply(interaction, t("birthday.show.none_yours"))
             else:
-                await reply(interaction, f"{target.mention} hasn't saved a birthday.")
+                await reply(interaction, t("birthday.show.none_theirs", user=target.mention))
             return
 
-        day = f"**{dates.format_day(birthday.month, birthday.day)}**"
+        day = dates.format_day(birthday.month, birthday.day)
         if not is_self:
             # Someone's time zone hints at where they live, so only they see it.
-            await reply(interaction, f"{target.mention}'s birthday is {day}.")
+            await reply(interaction, t("birthday.show.theirs", user=target.mention, date=day))
             return
         server = await self.store.server(interaction.guild_id)
         zone = zones.resolve(birthday.timezone, server.timezone)
-        source = "your setting" if birthday.timezone else "the server's default"
-        await reply(interaction, f"Your birthday is {day}, using **{zone.key}** ({source}).")
+        source = t("birthday.set.source_own" if birthday.timezone else "birthday.set.source_server")
+        text = t("birthday.show.yours", date=day, zone=zone.key, source=source)
+        await reply(interaction, text)
 
-    @app_commands.command(name="remove", description="Delete your birthday.")
+    @app_commands.command(name="remove", description=t("birthday.remove.command.description"))
     async def remove(self, interaction: discord.Interaction) -> None:
         if await self.store.remove(interaction.guild_id, interaction.user.id):
-            await reply(interaction, "Deleted your birthday and time zone.")
+            await reply(interaction, t("birthday.remove.done"))
         else:
-            await reply(interaction, "You don't have a birthday saved here.")
+            await reply(interaction, t("birthday.remove.nothing"))
 
-    @app_commands.command(name="upcoming", description="List the next birthdays.")
-    @app_commands.describe(show="Members (the default), one of this server's packs, or all")
+    @app_commands.command(name="upcoming", description=t("birthday.upcoming.command.description"))
+    @app_commands.describe(show=t("birthday.upcoming.command.show"))
     async def upcoming(self, interaction: discord.Interaction, show: str | None = None) -> None:
         guild_id = interaction.guild_id
         choice = (show or SHOW_USERS).strip().lower()
         enabled = await self.server_packs(guild_id)
         if choice not in (SHOW_USERS, SHOW_ALL, *(pack.id for pack in enabled)):
             # The same answer whether a pack is off here or doesn't exist.
-            await reply(interaction, "Pick `users`, `all` or one of this server's packs from the list.")
+            await reply(interaction, t("birthday.upcoming.bad_choice"))
             return
 
         # Looking up members can take longer than Discord's 3-second limit.
@@ -240,21 +241,25 @@ class BirthdayCog(
                     next_day = dates.next_occurrence(birthday.month, birthday.day, today)
                 except Exception:
                     # One damaged row mustn't hide everybody else's birthday.
-                    self.warn_once(("damaged", birthday.guild_id, birthday.user_id),
-                                   "The birthday of user %d in server %d is damaged and is skipped",
-                                   birthday.user_id, birthday.guild_id)
+                    damaged = t(
+                        "terminal.announce.damaged",
+                        user=birthday.user_id,
+                        server=birthday.guild_id,
+                    )
+                    self.warn_once(("damaged", birthday.guild_id, birthday.user_id), damaged)
                     continue
                 day = dates.format_day(birthday.month, birthday.day)
                 entries.append(((next_day - today).days, 0, birthday.user_id, day, birthday.user_id))
-        today = now.astimezone(zones.resolve(None, server.timezone)).date()
+        use_server = await self.store.server_zone_packs(guild_id)
         for pack in enabled:
             if choice not in (SHOW_ALL, pack.id):
                 continue
+            today = now.astimezone(pack.zone(server.timezone, pack.id in use_server)).date()
             for entry in pack.entries:
                 next_day = dates.next_occurrence(entry.month, entry.day, today)
                 label = messages.plain(entry.name)
                 if choice == SHOW_ALL:
-                    label += f" ({messages.plain(pack.name)})"
+                    label = t("birthday.upcoming.pack_entry", name=label, pack=messages.plain(pack.name))
                 day = dates.format_day(entry.month, entry.day)
                 entries.append(((next_day - today).days, 1, entry.name, day, label))
         entries.sort(key=lambda item: item[:3])
@@ -271,17 +276,22 @@ class BirthdayCog(
                 except discord.NotFound:
                     continue  # They left the server.
                 who = f"<@{who}>"
-            when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
-            lines.append(f"{who}: **{day}** ({when})")
+            if days == 0:
+                when = t("birthday.upcoming.today")
+            elif days == 1:
+                when = t("birthday.upcoming.tomorrow")
+            else:
+                when = t("birthday.upcoming.in_days", days=days)
+            lines.append(t("birthday.upcoming.line", who=who, date=day, when=when))
             if len(lines) == UPCOMING_SHOWN:
                 break
 
         if lines:
             text = "\n".join(lines)[: messages.POST_LIMIT]
         elif gave_up:
-            text = f"None of the next {UPCOMING_LOOKUPS} birthdays are of current members."
+            text = t("birthday.upcoming.none_current", count=UPCOMING_LOOKUPS)
         else:
-            text = "No birthdays saved yet. Use `/birthday set`."
+            text = t("birthday.upcoming.empty")
         await interaction.followup.send(text, ephemeral=True)
 
     async def server_packs(self, guild_id: int) -> list[Pack]:
@@ -293,7 +303,10 @@ class BirthdayCog(
     async def show_choices(
         self, interaction: discord.Interaction, current: str
     ) -> list[app_commands.Choice[str]]:
-        options = [("Users", SHOW_USERS), ("All", SHOW_ALL)]
+        options = [
+            (t("birthday.upcoming.command.choice_users"), SHOW_USERS),
+            (t("birthday.upcoming.command.choice_all"), SHOW_ALL),
+        ]
         options += [(pack.name, pack.id) for pack in await self.server_packs(interaction.guild_id)]
         text = current.strip().lower()
         return [
@@ -302,8 +315,8 @@ class BirthdayCog(
             if text in name.lower() or text in value
         ][:MAX_CHOICES]
 
-    @app_commands.command(name="picture", description="Add or change your birthday picture.")
-    @app_commands.describe(file="PNG, JPEG, GIF or WebP, up to 2 MB. Leave empty to remove yours.")
+    @app_commands.command(name="picture", description=t("birthday.picture.command.description"))
+    @app_commands.describe(file=t("birthday.picture.command.file"))
     async def picture(
         self, interaction: discord.Interaction, file: discord.Attachment | None = None
     ) -> None:
@@ -312,25 +325,21 @@ class BirthdayCog(
             # Always allowed, so that people can take their picture back.
             if await self.store.remove_picture(guild_id, user_id):
                 await storage.report(self.store, self.config)
-                await reply(interaction, "Removed your birthday picture.")
+                await reply(interaction, t("birthday.picture.removed"))
             else:
-                await reply(interaction, "You don't have a birthday picture saved here.")
+                await reply(interaction, t("birthday.picture.none"))
             return
 
         server = await self.store.server(guild_id)
         if not server.pictures:
-            await reply(
-                interaction,
-                "This server hasn't turned on birthday pictures. "
-                "An admin can with `/settings`.",
-            )
+            await reply(interaction, t("birthday.picture.disabled"))
             return
         if await self.store.get(guild_id, user_id) is None:
-            await reply(interaction, "Save your birthday first with `/birthday set`.")
+            await reply(interaction, t("birthday.picture.no_birthday"))
             return
         limit = messages.PICTURE_LIMIT // (1024 * 1024)
         if file.size > messages.PICTURE_LIMIT:
-            await reply(interaction, f"That file is too big. The limit is {limit} MB.")
+            await reply(interaction, t("birthday.picture.too_big", limit=limit))
             return
 
         # Downloading can take longer than Discord's 3 seconds to answer.
@@ -338,27 +347,27 @@ class BirthdayCog(
         try:
             data = await file.read()
         except discord.HTTPException:
-            await interaction.followup.send("I couldn't download that file. Try again.", ephemeral=True)
+            await interaction.followup.send(t("birthday.picture.download_failed"), ephemeral=True)
             return
         extension = messages.sniff_image(data)
         if extension is None or len(data) > messages.PICTURE_LIMIT:
             await interaction.followup.send(
-                f"That isn't a {messages.PICTURE_KINDS} picture under {limit} MB.", ephemeral=True
+                t("birthday.picture.wrong_type", kinds=messages.PICTURE_KINDS, limit=limit),
+                ephemeral=True,
             )
             return
         outcome = await self.save_picture(guild_id, user_id, f"birthday.{extension}", data)
         await storage.report(self.store, self.config)
         if outcome == "gone":
             await interaction.followup.send(
-                "Your birthday was removed while I was downloading, so I didn't save "
-                "the picture. Save your birthday again with `/birthday set`.",
+                t("birthday.picture.removed_meanwhile"),
                 ephemeral=True,
             )
         elif outcome == "full":
             await interaction.followup.send(NO_ROOM, ephemeral=True)
         else:
             await interaction.followup.send(
-                f"Saved your {extension.upper()} picture. It will be in your birthday card.",
+                t("birthday.picture.saved", type=extension.upper()),
                 ephemeral=True,
             )
 
@@ -377,7 +386,7 @@ class BirthdayCog(
                 return "saved"
         except NoBirthday:
             return "gone"
-        logger.warning("Refused a %d byte picture: there is no room for it", len(data))
+        logger.warning(t("terminal.storage.no_room", size=len(data)))
         return "full"
 
     async def make_room(self, guild_id: int, user_id: int, size: int, limit: int) -> bool:
@@ -395,11 +404,7 @@ class BirthdayCog(
             if not await self.has_left(other_guild, other_user):
                 continue
             if await self.store.remove_picture(other_guild, other_user):
-                logger.info(
-                    "Deleted the picture of user %d, who left server %d, to make room",
-                    other_user,
-                    other_guild,
-                )
+                logger.info(t("terminal.storage.made_room", user=other_user, server=other_guild))
                 excess -= other_size
                 if excess <= 0:
                     return True
@@ -443,19 +448,16 @@ class BirthdayCog(
         return [guild for guild in found if guild is not None]
 
     @app_commands.command(
-        name="copy", description="Copy your birthday and picture from another server."
+        name="copy", description=t("birthday.copy.command.description")
     )
-    @app_commands.describe(server="A server you are in where you've saved your birthday")
+    @app_commands.describe(server=t("birthday.copy.command.server"))
     async def copy(self, interaction: discord.Interaction, server: str) -> None:
         guild_id, user_id = interaction.guild_id, interaction.user.id
         # The same answer for every failure, so it never confirms which servers exist.
-        refusal = (
-            "I can only copy from a server you are in where you've saved a birthday. "
-            "Pick one from the list."
-        )
+        refusal = t("birthday.copy.refused")
         source = int(server) if server.strip().isdecimal() and len(server.strip()) < 20 else None
         if source == guild_id:
-            await reply(interaction, "That's this server. Pick another one.")
+            await reply(interaction, t("birthday.copy.same_server"))
             return
         if source is None or source not in {
             guild.id for guild in await self.mutual_servers(user_id, guild_id)
@@ -473,20 +475,18 @@ class BirthdayCog(
         zone = zones.resolve(theirs.timezone, there.timezone)
         override = None if zone.key == zones.resolve(None, here.timezone).key else zone.key
 
-        lines = [f"Copied from **{self.bot.get_guild(source).name}**."]
+        lines = [t("birthday.copy.copied", server=self.bot.get_guild(source).name)]
         lines += await self.save_birthday(guild_id, user_id, theirs.month, theirs.day, override)
         picture = await self.store.get_picture(source, user_id)
         if picture is not None:
             if not here.pictures:
-                lines.append(
-                    "This server hasn't turned on birthday pictures, so your picture wasn't copied."
-                )
+                lines.append(t("birthday.copy.pictures_off"))
             else:
                 filename, data = picture
                 outcome = await self.save_picture(guild_id, user_id, filename, data)
                 await storage.report(self.store, self.config)
                 lines.append(
-                    "Copied your picture too." if outcome == "saved" else NO_ROOM
+                    t("birthday.copy.picture_copied") if outcome == "saved" else NO_ROOM
                 )
         await reply(interaction, "\n".join(lines))
 
@@ -511,8 +511,8 @@ class BirthdayCog(
     # Commands for admins. Discord can't hide individual subcommands, so these are
     # visible to everyone and the permission is checked when they run.
 
-    @app_commands.command(name="preview", description="Admin: privately see the birthday post.")
-    @app_commands.describe(belated="Show the message used when it's late")
+    @app_commands.command(name="preview", description=t("birthday.preview.command.description"))
+    @app_commands.describe(belated=t("birthday.preview.command.belated"))
     @app_commands.checks.has_permissions(manage_guild=True)
     async def preview(self, interaction: discord.Interaction, belated: bool = False) -> None:
         guild = interaction.guild
@@ -528,16 +528,16 @@ class BirthdayCog(
         await interaction.response.send_message(
             **post, ephemeral=True, allowed_mentions=discord.AllowedMentions.none()
         )
-        notes = ["That's a preview. Nobody was pinged and nothing was recorded."]
+        notes = [t("birthday.preview.note")]
         notes += posts.problems(server, guild, channel)
         await interaction.followup.send("\n".join(notes), ephemeral=True)
 
     @app_commands.command(
-        name="purge", description="Admin: erase everything saved about a person."
+        name="purge", description=t("birthday.purge.command.description")
     )
     @app_commands.describe(
-        user="Pick a current member",
-        user_id="For someone who has left: paste their user ID",
+        user=t("birthday.purge.command.user"),
+        user_id=t("birthday.purge.command.user_id"),
     )
     @app_commands.checks.has_permissions(manage_guild=True)
     async def purge(
@@ -547,39 +547,30 @@ class BirthdayCog(
         user_id: str | None = None,
     ) -> None:
         if (user is None) == (user_id is None):
-            await reply(interaction, "Give either `user` or `user_id`, not both or neither.")
+            await reply(interaction, t("birthday.purge.one_of"))
             return
         if user is not None:
             target = user.id
         elif (target := parse_user_id(user_id)) is None:
-            await reply(
-                interaction,
-                "That isn't a user ID. Turn on Developer Mode, right-click the person "
-                "and choose Copy User ID. It is a number of 17 to 20 digits.",
-            )
+            await reply(interaction, t("birthday.purge.bad_id"))
             return
         mention = f"<@{target}>"
         # Not under the lock: a post already being sent was claimed before this ran,
         # and nothing can claim a purged birthday because it no longer exists.
         if await self.store.purge(interaction.guild_id, target):
-            await reply(
-                interaction,
-                f"Erased everything saved about {mention} in this server, including "
-                "their announcement history. If they still have the birthday role, it "
-                "will be taken back within 15 minutes.",
-            )
+            await reply(interaction, t("birthday.purge.done", user=mention))
         else:
-            await reply(interaction, f"Nothing is saved about {mention} here.")
+            await reply(interaction, t("birthday.purge.nothing", user=mention))
 
     async def cog_app_command_error(
         self, interaction: discord.Interaction, error: app_commands.AppCommandError
     ) -> None:
         if isinstance(error, app_commands.MissingPermissions):
-            needed = " and ".join(PERMISSION_NAMES[p] for p in error.missing_permissions)
-            text = f"You need the {needed} permission to do that."
+            needed = t("common.and").join(PERMISSION_NAMES[p] for p in error.missing_permissions)
+            text = t("common.missing_permission", permissions=needed)
         else:
-            logger.error("A /birthday command failed", exc_info=error)
-            text = "Something went wrong. Please try again."
+            logger.error(t("terminal.announce.command_failed", command="birthday"), exc_info=error)
+            text = t("common.error")
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True)
         else:
@@ -602,15 +593,15 @@ class BirthdayCog(
         try:
             await self.check_birthdays()
         except Exception:
-            logger.exception("Birthday check failed; retrying in 15 minutes")
+            logger.exception(t("terminal.announce.birthday_check"))
         try:
             await self.check_packs()
         except Exception:
-            logger.exception("Birthday pack check failed; retrying in 15 minutes")
+            logger.exception(t("terminal.announce.pack_check"))
         try:
             await self.roles.check(self.clock())
         except Exception:
-            logger.exception("Role check failed; retrying in 15 minutes")
+            logger.exception(t("terminal.announce.role_check"))
 
     async def check_birthdays(self) -> None:
         now = self.clock()
@@ -627,9 +618,11 @@ class BirthdayCog(
                     await self.announce(server, birthday, day, late)
             except Exception:
                 logger.exception(
-                    "Couldn't announce user %d in server %d",
-                    birthday.user_id,
-                    birthday.guild_id,
+                    t(
+                        "terminal.announce.member_failed",
+                        user=birthday.user_id,
+                        server=birthday.guild_id,
+                    )
                 )
 
     async def announce(self, server: Server, birthday: Birthday, day: date, late: bool) -> None:
@@ -640,8 +633,7 @@ class BirthdayCog(
         if channel is None:
             self.warn_once(
                 ("channel", guild.id, server.channel_id),
-                "Birthday channel in server %d no longer exists",
-                guild.id,
+                t("terminal.announce.channel_gone", server=guild.id),
             )
             return
         try:
@@ -677,23 +669,28 @@ class BirthdayCog(
             try:
                 await self.announce_packs(server)
             except Exception:
-                logger.exception("Couldn't announce birthday packs in server %d", server.guild_id)
+                logger.exception(t("terminal.announce.packs_failed", server=server.guild_id))
 
-    async def due_in_packs(self, server: Server) -> dict[date, list[tuple[Pack, Entry]]]:
-        """The server's pack birthdays still to be announced, by the day they fell on."""
+    async def due_in_packs(
+        self, server: Server
+    ) -> dict[tuple[date, bool], list[tuple[Pack, Entry]]]:
+        """
+        The server's pack birthdays still to be announced, by the day they fell on
+        and whether that day is over where the pack keeps time.
+        """
         now = self.clock()
-        zone = zones.resolve(None, server.timezone)
-        due: dict[date, list[tuple[Pack, Entry]]] = {}
+        use_server = await self.store.server_zone_packs(server.guild_id)
+        due: dict[tuple[date, bool], list[tuple[Pack, Entry]]] = {}
         for pack_id, enabled_at in (await self.store.enabled_packs(server.guild_id)).items():
             pack = self.packs.get(pack_id)
             if pack is None:
                 self.warn_once(
                     ("pack", server.guild_id, pack_id),
-                    "Server %d has the birthday pack %s on, but it isn't in the packs folder",
-                    server.guild_id,
-                    pack_id,
+                    t("terminal.announce.pack_missing", server=server.guild_id, pack=pack_id),
                 )
                 continue
+            zone = pack.zone(server.timezone, pack_id in use_server)
+            today = now.astimezone(zone).date()
             for count, entry in enumerate(pack.entries, 1):
                 if count % YIELD_EVERY == 0:
                     await asyncio.sleep(0)
@@ -701,7 +698,7 @@ class BirthdayCog(
                 if day and not await self.store.was_pack_announced(
                     server.guild_id, pack_id, entry.id, day.year
                 ):
-                    due.setdefault(day, []).append((pack, entry))
+                    due.setdefault((day, day < today), []).append((pack, entry))
         return due
 
     async def announce_packs(self, server: Server) -> None:
@@ -712,17 +709,15 @@ class BirthdayCog(
         if channel is None:
             self.warn_once(
                 ("channel", guild.id, server.channel_id),
-                "Birthday channel in server %d no longer exists",
-                guild.id,
+                t("terminal.announce.channel_gone", server=guild.id),
             )
             return
-        today = self.clock().astimezone(zones.resolve(None, server.timezone)).date()
-        for day, birthdays in sorted((await self.due_in_packs(server)).items()):
+        for (day, late), birthdays in sorted((await self.due_in_packs(server)).items()):
             birthdays.sort(key=lambda pair: (pair[0].name, pair[1].name))
             size = posts.PACK_POST_SIZE
             for start in range(0, len(birthdays), size):
                 batch = birthdays[start : start + size]
-                await self.post_packs(server, guild, channel, day, batch, late=day < today)
+                await self.post_packs(server, guild, channel, day, batch, late=late)
 
     async def post_packs(
         self,

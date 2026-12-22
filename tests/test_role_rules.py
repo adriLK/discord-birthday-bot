@@ -5,7 +5,8 @@ import guilds
 from scripts import role_rules
 from guilds import perms
 
-RISKY = sorted({name for name, on in role_rules.RISKY if on})
+REFUSED = discord.Permissions(discord.Permissions.all().value & ~role_rules.SAFE.value)
+RISKY = sorted({name for name, on in REFUSED if on})
 
 
 def party(**kwargs):
@@ -48,8 +49,8 @@ def test_every_risky_permission_is_refused_in_a_channel(permission):
     ],
 )
 def test_the_list_itself_has_the_critical_permissions(permission):
-    # Spelled out, so that shrinking RISKY can't shrink the test above along with it.
-    assert getattr(role_rules.RISKY, permission)
+    # Spelled out, so that growing SAFE can't shrink the test above along with it.
+    assert not getattr(role_rules.SAFE, permission)
 
 
 @pytest.mark.parametrize("permission", ["add_reactions", "attach_files", "change_nickname"])
@@ -156,6 +157,12 @@ def test_connect_means_nothing_in_a_text_channel():
     assert role_rules.extra_access(role) == []
 
 
-def test_risky_covers_discords_two_factor_list():
-    elevated = discord.Permissions.elevated().value
-    assert role_rules.RISKY.value & elevated == elevated
+def test_nothing_on_discords_two_factor_list_is_safe():
+    assert not role_rules.SAFE.value & discord.Permissions.elevated().value
+
+
+def test_a_permission_nobody_has_heard_of_is_refused():
+    new = discord.Permissions.all().value + 1  # A bit above every known permission.
+    new = 1 << new.bit_length()
+    role = party(party=str(new))
+    assert role_rules.danger(role) == "it grants unknown permissions"

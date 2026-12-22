@@ -10,6 +10,7 @@ from discord.ext import commands
 
 from scripts import dates, role_rules, zones
 from scripts.store import BirthdayStore, RoleGrant
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.roles")
 
@@ -44,7 +45,7 @@ class RoleManager:
             try:
                 await self._revoke_if_needed(grant, grant in wanted, now)
             except Exception:
-                logger.exception("Couldn't take back %s; will retry", grant)
+                logger.exception(t("terminal.role.revoke_failed", grant=grant))
 
         for grant in wanted:
             if held.get(grant):
@@ -52,7 +53,7 @@ class RoleManager:
             try:
                 await self._grant(grant, now)
             except Exception:
-                logger.exception("Couldn't give %s; will retry", grant)
+                logger.exception(t("terminal.role.grant_failed", grant=grant))
 
         await self.store.forget_ended_days(now)
 
@@ -71,7 +72,7 @@ class RoleManager:
                     ends_at = datetime.combine(today + timedelta(days=1), time(), zone)
                     await self.store.start_day(birthday, today, ends_at)
             except Exception:
-                logger.exception("Couldn't start the day for user %d", birthday.user_id)
+                logger.exception(t("terminal.role.start_failed", user=birthday.user_id))
 
     async def _revoke_if_needed(self, grant: RoleGrant, wanted: bool, now: datetime) -> None:
         guild = self.bot.get_guild(grant.guild_id)
@@ -96,7 +97,7 @@ class RoleManager:
             if await self.store.is_wanted(grant, now) and not role_rules.danger(role):
                 return
             try:
-                await member.remove_roles(role, reason="Birthday role ended")
+                await member.remove_roles(role, reason=t("audit_log.role_removed"))
             except discord.NotFound:
                 pass  # The member or role went away in the meantime.
             await self.store.forget_role(grant)
@@ -109,7 +110,8 @@ class RoleManager:
         if role is None:
             return
         if problem := role_rules.danger(role) or role_rules.cannot_manage(role):
-            logger.warning("Not giving role %d in server %d: %s", role.id, guild.id, problem)
+            values = {"role": role.id, "server": guild.id, "problem": problem}
+            logger.warning(t("terminal.role.not_given", **values))
             return
         try:
             member = await guild.fetch_member(grant.user_id)
@@ -130,7 +132,7 @@ class RoleManager:
 
             await self.store.record_role(grant, confirmed=False)
             try:
-                await member.add_roles(role, reason="Birthday")
+                await member.add_roles(role, reason=t("audit_log.role_given"))
             except (discord.Forbidden, discord.NotFound):
                 await self.store.forget_role(grant)  # Discord definitely didn't add it.
                 raise

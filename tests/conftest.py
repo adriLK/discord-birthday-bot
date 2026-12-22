@@ -1,8 +1,15 @@
 import socket
+from pathlib import Path
 
 import pytest
 
-from scripts.store import BirthdayStore
+from scripts import text
+
+# Tests check the bot against a frozen copy of the wording, so that rewording
+# lang/en.toml can't break them. This must run before the cogs are imported.
+text.load(Path(__file__).with_name("wording.toml"))
+
+from scripts.store import BirthdayStore  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

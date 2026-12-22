@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import tempfile
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, fields
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Self
@@ -11,6 +11,7 @@ from typing import Self
 import aiosqlite
 
 from scripts import migrations, picture_files
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.store")
 
@@ -54,14 +55,6 @@ class Server:
     default_belated: str | None = None
 
 
-SERVER_COLUMNS = (
-    "s.guild_id, s.channel_id, s.timezone, s.message, s.belated_message, "
-    "s.embed_color, s.role_id, s.pictures, s.default_message, s.default_belated"
-)
-
-BIRTHDAY_COLUMNS = "b.guild_id, b.user_id, b.month, b.day, b.timezone, b.set_at"
-
-
 @dataclass(frozen=True)
 class Birthday:
     guild_id: int
@@ -70,6 +63,14 @@ class Birthday:
     day: int
     timezone: str | None
     set_at: datetime
+
+
+# Each field is the column of the same name, so queries and rows are built from the
+# fields, and a new one can't shift the others out of place.
+SERVER_FIELDS = tuple(field.name for field in fields(Server))
+BIRTHDAY_FIELDS = tuple(field.name for field in fields(Birthday))
+SERVER_COLUMNS = ", ".join(f"s.{name}" for name in SERVER_FIELDS)
+BIRTHDAY_COLUMNS = ", ".join(f"b.{name}" for name in BIRTHDAY_FIELDS)
 
 
 class NoBirthday(Exception):
@@ -84,13 +85,15 @@ class RoleGrant:
 
 
 def _server(row: tuple) -> Server:
-    *settings, pictures, default_message, default_belated = row
-    return Server(*settings, bool(pictures), default_message, default_belated)
+    values = dict(zip(SERVER_FIELDS, row, strict=True))
+    values["pictures"] = bool(values["pictures"])
+    return Server(**values)
 
 
 def _birthday(row: tuple) -> Birthday:
-    *fields, set_at = row
-    return Birthday(*fields, datetime.fromtimestamp(set_at, UTC))
+    values = dict(zip(BIRTHDAY_FIELDS, row, strict=True))
+    values["set_at"] = datetime.fromtimestamp(values["set_at"], UTC)
+    return Birthday(**values)
 
 
 class BirthdayStore:
@@ -206,23 +209,18 @@ class BirthdayStore:
         )
 
     async def save(self, birthday: Birthday) -> None:
+        values = dict(zip(BIRTHDAY_FIELDS, astuple(birthday), strict=True))
+        values["set_at"] = int(birthday.set_at.timestamp())
         await self._db.execute(
-            "INSERT OR REPLACE INTO birthdays "
-            "(guild_id, user_id, month, day, timezone, set_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                birthday.guild_id,
-                birthday.user_id,
-                birthday.month,
-                birthday.day,
-                birthday.timezone,
-                int(birthday.set_at.timestamp()),
-            ),
+            f"INSERT OR REPLACE INTO birthdays ({', '.join(BIRTHDAY_FIELDS)}) "
+            f"VALUES ({', '.join('?' * len(BIRTHDAY_FIELDS))})",
+            tuple(values[name] for name in BIRTHDAY_FIELDS),
         )
 
     async def get(self, guild_id: int, user_id: int) -> Birthday | None:
         async with self._db.execute(
-            "SELECT guild_id, user_id, month, day, timezone, set_at "
-            "FROM birthdays WHERE guild_id = ? AND user_id = ?",
+            f"SELECT {BIRTHDAY_COLUMNS} FROM birthdays b "
+            "WHERE b.guild_id = ? AND b.user_id = ?",
             (guild_id, user_id),
         ) as cursor:
             row = await cursor.fetchone()
@@ -333,7 +331,7 @@ class BirthdayStore:
         path = picture_files.path_for(self._pictures, guild_id, user_id, filename)
         data = await asyncio.to_thread(picture_files.read, path)
         if data is None:
-            logger.warning("The picture file for user %d in server %d is missing", user_id, guild_id)
+            logger.warning(t("terminal.storage.file_missing", user=user_id, server=guild_id))
             return None
         return filename, data
 
@@ -387,19 +385,13 @@ class BirthdayStore:
             }
         removed, missing = await asyncio.to_thread(picture_files.sweep, self._pictures, keep)
         if removed:
-            logger.info("Deleted %d leftover picture file(s)", removed)
+            logger.info(t("terminal.storage.swept", count=removed))
         if missing:
-            logger.warning(
-                "%d saved picture(s) have no file in %s. They won't be posted; "
-                "the members can add them again.",
-                missing,
-                self._pictures,
-            )
+            logger.warning(t("terminal.storage.missing_files", count=missing, folder=self._pictures))
 
     async def in_server(self, guild_id: int) -> list[Birthday]:
         async with self._db.execute(
-            "SELECT guild_id, user_id, month, day, timezone, set_at "
-            "FROM birthdays WHERE guild_id = ?",
+            f"SELECT {BIRTHDAY_COLUMNS} FROM birthdays b WHERE b.guild_id = ?",
             (guild_id,),
         ) as cursor:
             return [_birthday(row) for row in await cursor.fetchall()]
@@ -418,7 +410,8 @@ class BirthdayStore:
             f"FROM birthdays b JOIN servers s USING (guild_id) WHERE {condition}"
         ) as cursor:
             rows = await cursor.fetchall()
-        return [(_server(row[:-6]), _birthday(row[-6:])) for row in rows]
+        split = len(SERVER_FIELDS)
+        return [(_server(row[:split]), _birthday(row[split:])) for row in rows]
 
     async def was_announced(self, birthday: Birthday, day: date) -> bool:
         async with self._db.execute(
@@ -468,6 +461,21 @@ class BirthdayStore:
                 pack_id: datetime.fromtimestamp(at, UTC)
                 for pack_id, at in await cursor.fetchall()
             }
+
+    async def server_zone_packs(self, guild_id: int) -> set[str]:
+        """The server's packs that follow its time zone rather than their own."""
+        async with self._db.execute(
+            "SELECT pack_id FROM server_packs WHERE guild_id = ? AND server_zone", (guild_id,)
+        ) as cursor:
+            return {pack_id for (pack_id,) in await cursor.fetchall()}
+
+    async def set_pack_zone(self, guild_id: int, pack_id: str, server_zone: bool) -> bool:
+        """False if the pack isn't on here."""
+        async with self._db.execute(
+            "UPDATE server_packs SET server_zone = ? WHERE guild_id = ? AND pack_id = ?",
+            (int(server_zone), guild_id, pack_id),
+        ) as cursor:
+            return cursor.rowcount > 0
 
     async def pack_servers(self) -> list[Server]:
         """Servers with an announcement channel and at least one pack."""

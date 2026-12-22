@@ -4,6 +4,8 @@ import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo, available_timezones
 
+from scripts.text import t
+
 logger = logging.getLogger("discord_bot.zones")
 
 DEFAULT = "UTC"
@@ -54,7 +56,7 @@ def resolve(user_zone: str | None, server_zone: str | None) -> ZoneInfo:
             # A tzdata update can retire a name that was valid when it was saved.
             if name not in _reported:  # Once, not on every check.
                 _reported.add(name)
-                logger.warning("Ignoring unknown stored time zone %r", name)
+                logger.warning(t("terminal.announce.unknown_zone", zone=repr(name)))
     return ZoneInfo(DEFAULT)
 
 
@@ -73,4 +75,6 @@ def search(text: str, limit: int) -> list[str]:
 
 
 def label(name: str, now: datetime) -> str:
-    return f"{name} ({now.astimezone(ZoneInfo(name)):%a %H:%M} now)"
+    there = now.astimezone(ZoneInfo(name))
+    weekday = t(f"weekdays.{there.weekday()}")
+    return t("zone.suggestion", zone=name, weekday=weekday, time=f"{there:%H:%M}")

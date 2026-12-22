@@ -10,18 +10,19 @@ from cogs.birthday import PERMISSION_NAMES, reply, server_zone_choices
 from scripts import messages, posts, role_rules, zones
 from scripts.message_modal import DefaultMessageModal, MessageModal
 from scripts.store import BirthdayStore
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot.settings")
 
 # The setting's value, and the option that carries its new value.
 SETTINGS = {
-    "channel": ("Announcement channel", "channel"),
-    "timezone": ("Time zone", "timezone"),
-    "message": ("Birthday messages", None),  # Typed into a pop-up.
-    "default": ("Default message", None),  # Also a pop-up.
-    "color": ("Card color", "color"),
-    "pictures": ("Member pictures", "pictures"),
-    "role": ("Birthday role", "role"),
+    "channel": (t("settings.command.choice_channel"), "channel"),
+    "timezone": (t("settings.command.choice_timezone"), "timezone"),
+    "message": (t("settings.command.choice_message"), None),  # Typed into a pop-up.
+    "default": (t("settings.command.choice_default"), None),  # Also a pop-up.
+    "color": (t("settings.command.choice_color"), "color"),
+    "pictures": (t("settings.command.choice_pictures"), "pictures"),
+    "role": (t("settings.command.choice_role"), "role"),
 }
 CHOICES = [app_commands.Choice(name=label, value=key) for key, (label, _) in SETTINGS.items()]
 
@@ -40,17 +41,17 @@ class SettingsCog(commands.Cog):
         self.store = store
 
     @app_commands.command(
-        name="settings", description="Admin: change a server setting, or see its current value."
+        name="settings", description=t("settings.command.description")
     )
     @app_commands.guild_only()
     @app_commands.describe(
-        setting="Which setting. Give no value to see what it is now.",
-        channel="Announcement channel: where birthdays are posted",
-        timezone="Time zone: the server's default. Type a city to search.",
-        color="Card color: a hex color such as #F47FFF",
-        pictures="Member pictures: let members add their own picture to their card",
-        role="Birthday role: given for the birthday, then removed",
-        off="Birthday role: turn it off",
+        setting=t("settings.command.setting"),
+        channel=t("settings.command.channel"),
+        timezone=t("settings.command.timezone"),
+        color=t("settings.command.color"),
+        pictures=t("settings.command.pictures"),
+        role=t("settings.command.role"),
+        off=t("settings.command.off"),
     )
     @app_commands.choices(setting=CHOICES)
     @app_commands.autocomplete(timezone=server_zone_choices)
@@ -88,12 +89,15 @@ class SettingsCog(commands.Cog):
         if stray:
             await reply(
                 interaction,
-                f"**{label}** doesn't use " + ", ".join(f"`{name}`" for name in stray) + ". "
-                "Leave those out, or choose another setting.",
+                t(
+                    "settings.stray",
+                    setting=label,
+                    options=", ".join(f"`{name}`" for name in stray),
+                ),
             )
             return
         if key == "role" and off and role is not None:
-            await reply(interaction, "Give either `role` or `off`, not both.")
+            await reply(interaction, t("settings.role_and_off"))
             return
 
         if key == "channel":
@@ -120,21 +124,17 @@ class SettingsCog(commands.Cog):
         if channel is None:
             server = await self.store.server(guild.id)
             if server.channel_id is None:
-                text = "No announcement channel is set, so nothing is announced."
+                text = t("settings.channel.unset")
             else:
-                text = f"Birthdays are announced in <#{server.channel_id}>."
+                text = t("settings.channel.current", channel=f"<#{server.channel_id}>")
             await reply(interaction, text)
             return
         allowed = channel.permissions_for(guild.me)
         if not (allowed.view_channel and allowed.send_messages):
-            await reply(
-                interaction,
-                f"I can't post in {channel.mention}. "
-                "Give me View Channel and Send Messages there, then run this again.",
-            )
+            await reply(interaction, t("settings.channel.cannot_post", channel=channel.mention))
             return
         await self.store.set_channel(guild.id, channel.id)
-        lines = [f"Birthdays will be announced in {channel.mention}."]
+        lines = [t("settings.channel.saved", channel=channel.mention)]
         server = await self.store.server(guild.id)
         lines += posts.problems(server, guild, channel)
         await reply(interaction, "\n".join(lines))
@@ -142,32 +142,26 @@ class SettingsCog(commands.Cog):
     async def timezone(self, interaction: discord.Interaction, timezone: str | None) -> None:
         if timezone is None:
             server = await self.store.server(interaction.guild_id)
-            await reply(interaction, f"The server's time zone is **{server.timezone}**.")
+            await reply(interaction, t("settings.timezone.current", zone=server.timezone))
             return
         name = zones.canonical(timezone)
         if name is None:
-            await reply(
-                interaction,
-                "I don't know that time zone. Type a major city and pick from the list.",
-            )
+            await reply(interaction, t("settings.timezone.unknown"))
             return
         await self.store.set_timezone(interaction.guild_id, name)
-        await reply(
-            interaction,
-            f"The server's time zone is now **{name}**. Members who chose their own keep it.",
-        )
+        await reply(interaction, t("settings.timezone.saved", zone=name))
 
     async def color(self, interaction: discord.Interaction, color: str | None) -> None:
         guild = interaction.guild
         if color is not None:
             value = messages.parse_color(color)
             if value is None:
-                await reply(interaction, "That isn't a hex color. Use six digits, like `#F47FFF`.")
+                await reply(interaction, t("settings.color.bad"))
                 return
             await self.store.set_embed(guild.id, value)
         server = await self.store.server(guild.id)
         shade = posts.DEFAULT_COLOR if server.embed_color is None else server.embed_color
-        lines = [f"Announcements are cards with the color `#{shade:06X}`."]
+        lines = [t("settings.color.current", color=f"{shade:06X}")]
         if color is not None:
             channel = guild.get_channel(server.channel_id) if server.channel_id else None
             lines += posts.problems(server, guild, channel)
@@ -178,12 +172,7 @@ class SettingsCog(commands.Cog):
         if pictures is not None:
             await self.store.set_embed(guild.id, None, pictures)
         server = await self.store.server(guild.id)
-        lines = [
-            "Members can add their own picture with `/birthday picture`. "
-            "Use `/birthday purge` to remove someone's."
-            if server.pictures
-            else "Members can't add pictures."
-        ]
+        lines = [t("settings.pictures.on" if server.pictures else "settings.pictures.off")]
         if pictures is not None:
             channel = guild.get_channel(server.channel_id) if server.channel_id else None
             lines += posts.problems(server, guild, channel)
@@ -195,47 +184,38 @@ class SettingsCog(commands.Cog):
         guild, user = interaction.guild, interaction.user
         if off:
             await self.store.set_role(guild.id, None)
-            await reply(
-                interaction,
-                "The birthday role is off. Any I gave out will be removed within 15 minutes.",
-            )
+            await reply(interaction, t("settings.role.turned_off"))
             return
         if role is None:
             current = (await self.store.server(guild.id)).role_id
             if current is None:
-                text = "There is no birthday role. Choose one with the `role` option."
+                text = t("settings.role.unset")
             else:
-                text = f"The birthday role is <@&{current}>. Use `off` to turn it off."
+                text = t("settings.role.current", role=f"<@&{current}>")
             await reply(interaction, text)
             return
 
         problem = role_rules.cannot_manage(role)
         if not problem and user.id != guild.owner_id and role >= user.top_role:
-            problem = "it isn't below your highest role"
+            problem = t("settings.role.not_below_yours")
         if not problem and (danger := role_rules.danger(role)):
-            problem = f"{danger}, and anyone can get it by saving today as their birthday"
+            problem = t("settings.role.dangerous", reason=danger)
         if problem:
-            await reply(interaction, f"I can't use {role.mention}: {problem}."[:2000])
+            await reply(interaction, t("settings.role.cannot_use", role=role.mention, problem=problem)[:2000])
             return
 
         await self.store.set_role(guild.id, role.id)
-        lines = [
-            f"{role.mention} will be given from midnight to midnight on each birthday. "
-            "Changes apply within 15 minutes."
-        ]
+        lines = [t("settings.role.saved", role=role.mention)]
         if access := role_rules.extra_access(role):
             shown = ", ".join(access[:10])
-            lines.append(
-                f"**Careful:** it gives access to {shown}. "
-                "Anyone can get in by saving today as their birthday."
-            )
+            lines.append(t("settings.role.extra_access", places=shown))
         await reply(interaction, "\n".join(lines))
 
     async def cog_app_command_error(
         self, interaction: discord.Interaction, error: app_commands.AppCommandError
     ) -> None:
-        logger.error("/settings failed", exc_info=error)
-        text = "Something went wrong. Please try again."
+        logger.error(t("terminal.announce.settings_failed"), exc_info=error)
+        text = t("common.error")
         if interaction.response.is_done():
             await interaction.followup.send(text, ephemeral=True)
         else:
@@ -243,7 +223,8 @@ class SettingsCog(commands.Cog):
 
 
 def missing_text(missing: list[str]) -> str:
-    return "You need the " + " and ".join(PERMISSION_NAMES[p] for p in missing) + " permission to do that."
+    needed = t("common.and").join(PERMISSION_NAMES[p] for p in missing)
+    return t("common.missing_permission", permissions=needed)
 
 
 async def setup(bot: commands.Bot) -> None:

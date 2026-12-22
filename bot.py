@@ -20,6 +20,7 @@ from scripts import packs, storage
 from scripts.config import Config, ConfigError, create_if_missing
 from scripts.config import load as load_config
 from scripts.store import BirthdayStore
+from scripts.text import t
 
 logger = logging.getLogger("discord_bot")
 
@@ -58,7 +59,7 @@ class DiscordBot(commands.Bot):
         await self.load_extension("cogs.settings")
         await self.load_extension("cogs.packs")
         synced = await self.tree.sync()
-        logger.info("Synced %d slash command(s)", len(synced))
+        logger.info(t("terminal.bot.synced", count=len(synced)))
 
     async def close(self) -> None:
         try:
@@ -68,20 +69,20 @@ class DiscordBot(commands.Bot):
                 await self.store.close()  # Left open, it keeps the process alive.
 
     async def on_ready(self) -> None:
-        logger.info("Ready as %s in %d server(s)", self.user, len(self.guilds))
+        logger.info(t("terminal.bot.ready", user=self.user, count=len(self.guilds)))
 
 
 def main() -> None:
     load_dotenv(Path(__file__).with_name(".env"))
     if create_if_missing(CONFIG_PATH):
-        print(f"Made {CONFIG_PATH.name} with the default settings. Edit it to change them.")
+        print(t("terminal.bot.made_config", file=CONFIG_PATH.name))
     try:
         config = load_config(CONFIG_PATH)
     except ConfigError as error:
         raise SystemExit(str(error)) from error
     token = os.getenv("TOKEN")
     if not token:
-        raise SystemExit("TOKEN is not set. Copy .env.example to .env and add it.")
+        raise SystemExit(t("terminal.bot.no_token"))
 
     DiscordBot(config=config).run(token, root_logger=True)
 

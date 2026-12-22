@@ -1,7 +1,8 @@
 # name: Umamusume
+# timezone: Asia/Tokyo
 # description: Every playable character in Umamusume: Pretty Derby
-# message: The IRL racehorse was born{at_farm}{in_location} {years} ago, in {year}.
-id,name,month,day,image_url,year,pronoun,location,farm
+# message: The IRL racehorse was born{at_birthplace}{in_birth_region} {years} ago, in {year}.
+id,name,month,day,image_url,year,pronoun,birth_region,birthplace
 admire-groove,Admire Groove,4,30,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/1b6233c9460c45be81a034dd53ffe7b7/admiregroove_list.png,2000,she,"Hayakita, Hokkaido",
 admire-vega,Admire Vega,3,12,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/925d48819455476abc12ff3577a35ea9/admirevega_list.png,1996,she,"Hayakita, Hokkaido",Northern Farm
 agnes-digital,Agnes Digital,5,15,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/6b560061c3234a36be1640bc6c67e00d/agnesdigital_list.png,1997,she,"Paris, Kentucky",Runnymede Farm

@@ -11,6 +11,10 @@ import discord
 import yarl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from scripts import text  # noqa: E402
+
+text.load(Path(__file__).with_name("wording.toml"))  # As in conftest.py.
+
 import bot  # noqa: E402
 
 address, database = sys.argv[1:]

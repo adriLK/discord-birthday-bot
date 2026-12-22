@@ -189,3 +189,24 @@ async def test_corrupt_database_fails_without_hanging(tmp_path):
     path.write_bytes(b"not a database" * 200)
     with pytest.raises(Exception, match="not a database"):
         await BirthdayStore.open(path)
+
+
+async def test_every_field_survives_a_round_trip(tmp_path):
+    """Catches a field added to Server or Birthday without a column, or the reverse."""
+    store = await BirthdayStore.open(tmp_path / "birthdays.db")
+    server = Server(1, 2, "Asia/Tokyo", "a", "b", 3, 4, True, "c", "d")
+    birthday = Birthday(1, 5, 6, 7, "Europe/Paris", datetime(2026, 1, 2, tzinfo=UTC))
+    try:
+        await store.set_channel(1, server.channel_id)
+        await store.set_timezone(1, server.timezone)
+        await store.set_messages(1, server.message, server.belated_message)
+        await store.set_embed(1, server.embed_color, server.pictures)
+        await store.set_role(1, server.role_id)
+        await store.set_default_messages(1, server.default_message, server.default_belated)
+        await store.save(birthday)
+        assert await store.server(1) == server
+        assert await store.get(1, 5) == birthday
+        assert await store.in_server(1) == [birthday]
+        assert await store.announceable() == [(server, birthday)]
+    finally:
+        await store.close()

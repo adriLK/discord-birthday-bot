@@ -1,0 +1,529 @@
+# The wording the tests expect. Rewording lang/en.toml does not need a change here;
+# adding or removing an entry, or a placeholder, does.
+
+# ----------------------------------------------------------------------------
+# Used in several places
+# ----------------------------------------------------------------------------
+[common]
+# A command crashed.
+error = "Something went wrong. Please try again."
+# Someone without permission used an admin command. {permissions}
+missing_permission = "You need the {permissions} permission to do that."
+# Joins two permission names, with its spaces.
+and = " and "
+
+[permission]
+manage_guild = "Manage Server"
+manage_roles = "Manage Roles"
+
+[months]
+1 = "January"
+2 = "February"
+3 = "March"
+4 = "April"
+5 = "May"
+6 = "June"
+7 = "July"
+8 = "August"
+9 = "September"
+10 = "October"
+11 = "November"
+12 = "December"
+
+[weekdays]  # 0 is Monday. Shown in time zone suggestions.
+0 = "Mon"
+1 = "Tue"
+2 = "Wed"
+3 = "Thu"
+4 = "Fri"
+5 = "Sat"
+6 = "Sun"
+
+[date]
+# How a birthday's date is written. {month} {day}
+format = "{month} {day}"
+
+[zone]
+# A time zone suggestion while typing. {zone} {weekday} {time}
+suggestion = "{zone} ({weekday} {time} now)"
+
+
+# ----------------------------------------------------------------------------
+# The birthday posts themselves
+# ----------------------------------------------------------------------------
+[post]
+# The built-in birthday message, for members and packs. {name} {date}
+# Admins can replace it per server with /settings.
+default = "Today, {date}, is {name}'s birthday! 🎂"
+# The same, when the bot was offline on the day. {name} {date}
+default_late = "{date} was {name}'s birthday! 🎂"
+
+[pack_post]
+# The line under a pack birthday, unless the pack's CSV has its own "# message:".
+# {they_were} {at_birthplace} {in_birth_region} {years} {year}
+line = "{they_were} born{at_birthplace}{in_birth_region} {years} ago, in {year}."
+# These fill {at_birthplace} and {in_birth_region}. Keep the leading space.
+at_birthplace = " at {birthplace}"
+in_birth_region = " in {birth_region}"
+# These fill {years}. {count}
+one_year = "{count} year"
+many_years = "{count} years"
+
+[pronoun]  # Fills {they_were}.
+he = "He was"
+she = "She was"
+they = "They were"
+it = "It was"
+
+
+# ----------------------------------------------------------------------------
+# /birthday
+# ----------------------------------------------------------------------------
+[birthday.command]
+group = "Birthdays and their announcements."
+
+[birthday.set.command]
+description = "Save or change your birthday."
+month = "The month you were born in"
+day = "The day of the month"
+timezone = "Only needed if yours differs from the server's. Type a city to search."
+# The first time zone suggestion. Typing it also works.
+server_default = "Server default"
+
+[birthday.set]
+# {month} {day}
+no_such_day = "{month} doesn't have a day {day}."
+unknown_timezone = "I don't know that time zone. Type a nearby major city and pick from the list."
+# The reply after saving. {date} {zone} {source}
+saved = "Saved **{date}**, using **{zone}** ({source})."
+# These fill {source}, here and in /birthday show.
+source_own = "your setting"
+source_server = "the server's default"
+# Extra lines under the reply.
+leap_day = "In non-leap years it's celebrated on February 28."
+no_channel = "Announcements are off until an admin sets a channel with `/settings`."
+# {year} {next_year}
+already_announced = "You were already announced for {year}, so it won't repeat until {next_year}."
+today = "That's today! I'll announce it within 15 minutes."
+
+[birthday.show.command]
+description = "Show a birthday."
+user = "Whose birthday to show. Yours if left empty."
+
+[birthday.show]
+none_yours = "You haven't saved one. Use `/birthday set`."
+# {user}
+none_theirs = "{user} hasn't saved a birthday."
+theirs = "{user}'s birthday is **{date}**."
+# {date} {zone} {source}
+yours = "Your birthday is **{date}**, using **{zone}** ({source})."
+
+[birthday.remove.command]
+description = "Delete your birthday."
+
+[birthday.remove]
+done = "Deleted your birthday and time zone."
+nothing = "You don't have a birthday saved here."
+
+[birthday.upcoming.command]
+description = "List the next birthdays."
+show = "Members (the default), one of this server's packs, or all"
+choice_users = "Users"
+choice_all = "All"
+
+[birthday.upcoming]
+bad_choice = "Pick `users`, `all` or one of this server's packs from the list."
+# One line of the list. {who} {date} {when}
+line = "{who}: **{date}** ({when})"
+# These fill {when}. {days}
+today = "today"
+tomorrow = "tomorrow"
+in_days = "in {days} days"
+# A pack birthday's {who} when showing all. {name} {pack}
+pack_entry = "{name} ({pack})"
+# {count}
+none_current = "None of the next {count} birthdays are of current members."
+empty = "No birthdays saved yet. Use `/birthday set`."
+
+[birthday.picture.command]
+description = "Add or change your birthday picture."
+file = "PNG, JPEG, GIF or WebP, up to 2 MB. Leave empty to remove yours."
+
+[birthday.picture]
+removed = "Removed your birthday picture."
+none = "You don't have a birthday picture saved here."
+disabled = "This server hasn't turned on birthday pictures. An admin can with `/settings`."
+no_birthday = "Save your birthday first with `/birthday set`."
+# {limit} is in MB.
+too_big = "That file is too big. The limit is {limit} MB."
+download_failed = "I couldn't download that file. Try again."
+# {kinds} {limit}
+wrong_type = "That isn't a {kinds} picture under {limit} MB."
+kinds = "PNG, JPEG, GIF or WebP"
+removed_meanwhile = "Your birthday was removed while I was downloading, so I didn't save the picture. Save your birthday again with `/birthday set`."
+no_room = "There isn't enough storage space for your picture right now, so it wasn't saved. Try a smaller one, or ask whoever runs the bot to make more room."
+# {type} is PNG, JPG and so on.
+saved = "Saved your {type} picture. It will be in your birthday card."
+
+[birthday.copy.command]
+description = "Copy your birthday and picture from another server."
+server = "A server you are in where you've saved your birthday"
+
+[birthday.copy]
+refused = "I can only copy from a server you are in where you've saved a birthday. Pick one from the list."
+same_server = "That's this server. Pick another one."
+# {server}
+copied = "Copied from **{server}**."
+pictures_off = "This server hasn't turned on birthday pictures, so your picture wasn't copied."
+picture_copied = "Copied your picture too."
+
+[birthday.preview.command]
+description = "Admin: privately see the birthday post."
+belated = "Show the message used when it's late"
+
+[birthday.preview]
+note = "That's a preview. Nobody was pinged and nothing was recorded."
+
+[birthday.purge.command]
+description = "Admin: erase everything saved about a person."
+user = "Pick a current member"
+user_id = "For someone who has left: paste their user ID"
+
+[birthday.purge]
+one_of = "Give either `user` or `user_id`, not both or neither."
+bad_id = "That isn't a user ID. Turn on Developer Mode, right-click the person and choose Copy User ID. It is a number of 17 to 20 digits."
+# {user}
+done = "Erased everything saved about {user} in this server, including their announcement history. If they still have the birthday role, it will be taken back within 15 minutes."
+nothing = "Nothing is saved about {user} here."
+
+
+# ----------------------------------------------------------------------------
+# /settings
+# ----------------------------------------------------------------------------
+[settings.command]
+description = "Admin: change a server setting, or see its current value."
+setting = "Which setting. Give no value to see what it is now."
+channel = "Announcement channel: where birthdays are posted"
+timezone = "Time zone: the server's default. Type a city to search."
+color = "Card color: a hex color such as #F47FFF"
+pictures = "Member pictures: let members add their own picture to their card"
+role = "Birthday role: given for the birthday, then removed"
+off = "Birthday role: turn it off"
+# The choices for "setting".
+choice_channel = "Announcement channel"
+choice_timezone = "Time zone"
+choice_message = "Birthday messages"
+choice_default = "Default message"
+choice_color = "Card color"
+choice_pictures = "Member pictures"
+choice_role = "Birthday role"
+
+[settings]
+# {setting} is a choice above. {options} are option names.
+stray = "**{setting}** doesn't use {options}. Leave those out, or choose another setting."
+role_and_off = "Give either `role` or `off`, not both."
+
+[settings.channel]
+unset = "No announcement channel is set, so nothing is announced."
+# {channel}
+current = "Birthdays are announced in {channel}."
+cannot_post = "I can't post in {channel}. Give me View Channel and Send Messages there, then run this again."
+saved = "Birthdays will be announced in {channel}."
+
+[settings.timezone]
+# {zone}
+current = "The server's time zone is **{zone}**."
+unknown = "I don't know that time zone. Type a major city and pick from the list."
+saved = "The server's time zone is now **{zone}**. Members who chose their own keep it."
+
+[settings.color]
+bad = "That isn't a hex color. Use six digits, like `#F47FFF`."
+# {color} is six hex digits.
+current = "Announcements are cards with the color `#{color}`."
+
+[settings.pictures]
+on = "Members can add their own picture with `/birthday picture`. Use `/birthday purge` to remove someone's."
+off = "Members can't add pictures."
+
+[settings.role]
+turned_off = "The birthday role is off. Any I gave out will be removed within 15 minutes."
+unset = "There is no birthday role. Choose one with the `role` option."
+# {role}
+current = "The birthday role is {role}. Use `off` to turn it off."
+# {role} {problem}; the problems are under [role_problem].
+cannot_use = "I can't use {role}: {problem}."
+not_below_yours = "it isn't below your highest role"
+# {reason} is "it grants ..." from [role_problem].
+dangerous = "{reason}, and anyone can get it by saving today as their birthday"
+saved = "{role} will be given from midnight to midnight on each birthday. Changes apply within 15 minutes."
+# {places}
+extra_access = "**Careful:** it gives access to {places}. Anyone can get in by saving today as their birthday."
+
+# Why a role can't be the birthday role. They end a sentence, so no full stop.
+[role_problem]
+# {permissions} are Discord's permission names. {channel}
+grants = "it grants {permissions}"
+grants_in = "it grants {permissions} in {channel}"
+unknown_permissions = "unknown permissions"
+everyone = "@everyone can't be a birthday role"
+managed = "it belongs to an integration"
+no_manage_roles = "I need the Manage Roles permission"
+above_bot = "it's above my role. Drag my role higher in Server Settings → Roles"
+
+# Fill {places} in settings.role.extra_access.
+[role_access]
+hidden = "channels that @everyone can't see"
+read_only = "channels that @everyone can't post in"
+voice = "voice channels that @everyone can't join"
+
+
+# ----------------------------------------------------------------------------
+# /settings pop-ups
+# ----------------------------------------------------------------------------
+[modal.messages]
+title = "Birthday messages"
+label = "After the message"
+label_late = "After the late message"
+# Shown under both boxes. The braces here are shown as typed.
+help = "Added after the birthday message. Use {user}, {name}, {date} or {server}."
+
+[modal.messages.reply]
+# {limit}
+too_long = "Not saved: with the placeholders filled in, that could pass Discord's {limit}-character limit. Use fewer placeholders."
+# {day_state} and {late_state} are "added" or "none".
+saved = "Saved. Text after the birthday message: **{day_state}**. After the late message: **{late_state}**."
+added = "added"
+none = "none"
+preview_hint = "Use `/birthday preview` to see it."
+# {words}
+not_placeholders = "These aren't placeholders, so they'll appear as typed: {words}"
+no_ping = "Add `{user}` to your text if you want the birthday person pinged."
+
+[modal.default]
+title = "Default birthday message"
+label = "On the day"
+label_late = "When it's late"
+help = "Use {name}, {date}, {user} or {server}. Empty restores the built-in one."
+
+[modal.default.reply]
+# {problem} is one of the next two.
+not_saved = "Not saved: {problem}"
+needs_name = "include `{name}` or `{user}`, so people know whose birthday it is."
+too_long = "that could get too long once filled in. Shorten it."
+# {day_state} and {late_state} are "yours" or "built-in".
+saved = "Saved. Message on the day: **{day_state}**. When it's late: **{late_state}**."
+yours = "yours"
+built_in = "built-in"
+preview_hint = "Use `/birthday preview` to see it. Packs use it too."
+# {words}
+not_placeholders = "These aren't placeholders, so they'll appear as typed: {words}"
+
+
+# ----------------------------------------------------------------------------
+# Why posts may fail or look different. Added under previews and settings replies.
+# ----------------------------------------------------------------------------
+[problem]
+no_channel = "Announcements are off until you set a channel with `/settings`."
+channel_gone = "The announcement channel no longer exists. Set one with `/settings`."
+# {channel}
+cannot_post = "I can't post in {channel}."
+no_embeds = "I need Embed Links in {channel}. Until then I'll post plain text."
+no_files = "I need Attach Files in {channel} to post members' pictures. Until then I'll post cards without them."
+
+
+# ----------------------------------------------------------------------------
+# /packs
+# ----------------------------------------------------------------------------
+[packs.command]
+group = "Birthday packs: characters, famous people and more."
+
+[packs.list.command]
+description = "List the birthday packs and which are on."
+
+[packs.list]
+# One pack. {name} {id} {count} {state} {about}
+line = "{name} (`{id}`, {count}), {state}{about}"
+on = "**on**"
+off = "off"
+# Added to {state} for a pack with its own time zone. {state} {zone}
+with_zone = "{state}, {zone} time"
+server_zone = "server"
+# Fills {about}. {description}
+about = ": {description}"
+missing_file = "`{id}`, **on**, but its file is missing"
+empty = "There are no birthday packs. Whoever runs the bot can add them."
+
+[packs.enable.command]
+description = "Admin: announce a pack's birthdays here."
+pack = "Which pack"
+
+[packs.enable]
+unknown = "There is no pack by that name. Pick one from the list."
+# {pack}
+already = "**{pack}** is already on."
+done = "**{pack}** is on. Its birthdays are announced from today."
+# {pack_zone}
+zone_note = "Its days follow {pack_zone} time. `/packs timezone` can switch it to the server's."
+
+[packs.disable.command]
+description = "Admin: stop announcing a pack here."
+pack = "Which pack"
+
+[packs.disable]
+# {id}
+done = "Turned off `{id}`."
+not_on = "That pack isn't on. Pick one from the list."
+
+[packs.timezone.command]
+description = "Admin: choose when a pack's days start."
+pack = "Which pack. It has to be on."
+use = "Leave empty to see the current choice"
+choice_pack = "Pack time zone (default)"
+choice_server = "Server time zone"
+
+[packs.timezone]
+# {pack} {zone}
+no_own_zone = "**{pack}** has no time zone of its own, so it uses the server's."
+uses_own = "**{pack}** uses its own time zone, {zone}."
+uses_server = "**{pack}** uses the server's time zone, {zone}."
+
+[packs.preview.command]
+description = "Admin: privately see a pack's posts."
+pack = "Which pack. It doesn't have to be on."
+show = "One card: a random entry (the default) or the next birthday"
+page = "Instead, go through everyone to check pictures. This overrides show."
+choice_random = "Random"
+choice_next = "Next upcoming"
+
+[packs.preview]
+# {pages}
+too_far = "That pack only has {pages} page(s)."
+random_note = "That's a preview of a random entry. Nothing was recorded."
+# {when} is one of the next two.
+next_note = "That's a preview of the next birthday, {when}. Nothing was recorded."
+when_today = "today"
+when_date = "on {date}"
+# {count}
+more = "{count} more share that day."
+# Above a page of cards. {pack} {page} {pages}
+page_title = "{pack}, page {page} of {pages}"
+# A birth date with its year. {date} {year}
+born = "{date}, {year}"
+broken_pictures = "An empty space where a picture should be means its link doesn't work."
+no_link = "{count} on this page have no picture link."
+
+
+# ----------------------------------------------------------------------------
+# /test
+# ----------------------------------------------------------------------------
+[test.command]
+description = "Check that the bot is working."
+
+[test]
+reply = "The bot is working!"
+
+
+# The reason shown in Discord's audit log when the bot gives or removes the role.
+[audit_log]
+role_given = "Birthday"
+role_removed = "Birthday role ended"
+
+
+# ----------------------------------------------------------------------------
+# For whoever runs the bot: the terminal window and config.toml
+# ----------------------------------------------------------------------------
+[terminal.bot]
+synced = "Synced {count} slash command(s)"
+ready = "Ready as {user} in {count} server(s)"
+made_config = "Made {file} with the default settings. Edit it to change them."
+no_token = "TOKEN is not set. Copy .env.example to .env and add it."
+
+[terminal.config]
+# The contents of a new config.toml. {picture_storage_gb} {warn_at_percent}
+new_file = """
+# Settings for the bot. Restart the bot after changing this file.
+# This file was made with the defaults. If you delete it, a new one is made.
+
+# The most space, in GB, that members' birthday pictures may use in total
+# (1 GB is 1024 MB). When it's full, new pictures are refused until others are removed.
+picture_storage_gb = {picture_storage_gb}
+
+# Warn in the terminal once pictures use this percent of that space.
+warn_at_percent = {warn_at_percent}
+"""
+not_created = "Couldn't create {file}, so the defaults are used: {error}"
+unreadable = "Couldn't read {file}: {error}"
+invalid = "{file} isn't valid: {error}"
+unknown_setting = "{file} has a setting I don't know: {names}"
+bad_storage = "picture_storage_gb in {file} must be a number above 0."
+bad_percent = "warn_at_percent in {file} must be a whole number, 1 to 100."
+
+[terminal.storage]
+# {amount}
+gb = "{amount} GB"
+mb = "{amount} MB"
+one_picture = "picture"
+many_pictures = "pictures"
+report = "Birthday pictures: {count} saved {noun}, {used} of the {limit} limit ({percent}%)"
+full = "Birthday picture storage is full. New pictures are refused. Remove some, or raise picture_storage_gb in config.toml and restart the bot."
+nearly_full = "Birthday picture storage is {percent}% full ({used} of {limit}). When it's full, new pictures are refused. Raise picture_storage_gb in config.toml to make room."
+no_room = "Refused a {size} byte picture: there is no room for it"
+made_room = "Deleted the picture of user {user}, who left server {server}, to make room"
+file_missing = "The picture file for user {user} in server {server} is missing"
+swept = "Deleted {count} leftover picture file(s)"
+missing_files = "{count} saved picture(s) have no file in {folder}. They won't be posted; the members can add them again."
+moved = "Moved {count} picture(s) out of the database into {folder}"
+bad_name = "Not a picture file name: {file}"
+
+[terminal.database]
+too_new = "The database is version {version}, but this code only knows up to {latest}. Update the bot."
+backed_up = "Backed up the database to {file} before upgrading it"
+
+[terminal.announce]
+command_failed = "A /{command} command failed"
+settings_failed = "/settings failed"
+channel_gone = "Birthday channel in server {server} no longer exists"
+pack_missing = "Server {server} has the birthday pack {pack} on, but it isn't in the packs folder"
+damaged = "The birthday of user {user} in server {server} is damaged and is skipped"
+birthday_check = "Birthday check failed; retrying in 15 minutes"
+pack_check = "Birthday pack check failed; retrying in 15 minutes"
+role_check = "Role check failed; retrying in 15 minutes"
+member_failed = "Couldn't announce user {user} in server {server}"
+packs_failed = "Couldn't announce birthday packs in server {server}"
+messages_failed = "Saving birthday messages failed"
+default_failed = "Saving the default message failed"
+unknown_zone = "Ignoring unknown stored time zone {zone}"
+
+[terminal.role]
+# {grant}
+revoke_failed = "Couldn't take back {grant}; will retry"
+grant_failed = "Couldn't give {grant}; will retry"
+start_failed = "Couldn't start the day for user {user}"
+not_given = "Not giving role {role} in server {server}: {problem}"
+
+[terminal.pack]
+# Why a pack's CSV file was skipped. {reason} is one of the lines below.
+skipped = "Skipped the birthday pack {file}: {reason}"
+unknown_header = "The birthday pack {file} has an unknown header line: {header}"
+loaded = "Loaded {count} birthday pack(s): {names}"
+bad_pack_id = "The pack name {value} must be lowercase letters, digits and hyphens"
+bad_entry_id = "The id {value} must be lowercase letters, digits and hyphens"
+reserved = "A pack can't be called {value}"
+needs_name = "The pack needs a name of up to {limit} characters"
+empty = "The pack has no birthdays"
+message_too_long = "The message can be up to {limit} characters"
+unknown_placeholder = "The message has an unknown placeholder: {placeholder}"
+unknown_zone = "There is no time zone called {zone}"
+duplicate_id = "The id {value} is used twice"
+entry_name = "{id}: the name must be 1 to {limit} characters"
+entry_day = "{id}: there is no day {month}/{day}"
+entry_picture = "{id}: the picture must be an https:// address"
+entry_year_range = "{id}: the year must be from 1 to 9999"
+entry_no_leap_day = "{id}: there was no February 29 in {year}"
+entry_region = "{id}: the birth region can be up to {limit} characters"
+entry_birthplace = "{id}: the birthplace can be up to {limit} characters"
+entry_pronoun = "{id}: the pronoun must be one of {choices}, or empty"
+not_csv = "Couldn't read it as a UTF-8 CSV file ({error})"
+bad_columns = "The column line must name these, once each: {columns}"
+not_numbers = "{id}: month and day must be numbers"
+year_not_number = "{id}: the year must be a number or empty"

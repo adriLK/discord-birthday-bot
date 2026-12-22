@@ -3,6 +3,8 @@
 import calendar
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
+from scripts.text import t
+
 # How late an announcement may be if the bot was offline on the day.
 CATCH_UP_DAYS = 3
 
@@ -53,7 +55,7 @@ def due_occurrence(
 
 
 def format_day(month: int, day: int) -> str:
-    return f"{calendar.month_name[month]} {day}"
+    return t("date.format", month=t(f"months.{month}"), day=day)
 
 
 def utcnow() -> datetime:
