@@ -50,11 +50,13 @@ class Server:
     embed_color: int | None = None
     role_id: int | None = None
     pictures: bool = False  # Whether members may have a picture in their card
+    default_message: str | None = None  # None is the built-in wording
+    default_belated: str | None = None
 
 
 SERVER_COLUMNS = (
     "s.guild_id, s.channel_id, s.timezone, s.message, s.belated_message, "
-    "s.embed_color, s.role_id, s.pictures"
+    "s.embed_color, s.role_id, s.pictures, s.default_message, s.default_belated"
 )
 
 BIRTHDAY_COLUMNS = "b.guild_id, b.user_id, b.month, b.day, b.timezone, b.set_at"
@@ -82,10 +84,8 @@ class RoleGrant:
 
 
 def _server(row: tuple) -> Server:
-    guild_id, channel_id, timezone, message, belated, color, role_id, pictures = row
-    return Server(
-        guild_id, channel_id, timezone, message, belated, color, role_id, bool(pictures)
-    )
+    *settings, pictures, default_message, default_belated = row
+    return Server(*settings, bool(pictures), default_message, default_belated)
 
 
 def _birthday(row: tuple) -> Birthday:
@@ -169,6 +169,18 @@ class BirthdayStore:
             "INSERT INTO servers (guild_id, message, belated_message) VALUES (?, ?, ?) "
             "ON CONFLICT (guild_id) DO UPDATE SET "
             "message = excluded.message, belated_message = excluded.belated_message",
+            (guild_id, message, belated_message),
+        )
+
+    async def set_default_messages(
+        self, guild_id: int, message: str | None, belated_message: str | None
+    ) -> None:
+        """The server's own wording for the birthday message. None is the built-in one."""
+        await self._db.execute(
+            "INSERT INTO servers (guild_id, default_message, default_belated) VALUES (?, ?, ?) "
+            "ON CONFLICT (guild_id) DO UPDATE SET "
+            "default_message = excluded.default_message, "
+            "default_belated = excluded.default_belated",
             (guild_id, message, belated_message),
         )
 
@@ -428,6 +440,72 @@ class BirthdayStore:
         await self._db.execute(
             "DELETE FROM announcements WHERE guild_id = ? AND user_id = ? AND year = ?",
             (birthday.guild_id, birthday.user_id, day.year),
+        )
+
+    # Birthday packs
+
+    async def enable_pack(self, guild_id: int, pack_id: str, now: datetime) -> bool:
+        """False if it was on already, which keeps the time it was first turned on."""
+        async with self._db.execute(
+            "INSERT OR IGNORE INTO server_packs (guild_id, pack_id, enabled_at) VALUES (?, ?, ?)",
+            (guild_id, pack_id, int(now.timestamp())),
+        ) as cursor:
+            return cursor.rowcount > 0
+
+    async def disable_pack(self, guild_id: int, pack_id: str) -> bool:
+        async with self._db.execute(
+            "DELETE FROM server_packs WHERE guild_id = ? AND pack_id = ?", (guild_id, pack_id)
+        ) as cursor:
+            return cursor.rowcount > 0
+
+    async def enabled_packs(self, guild_id: int) -> dict[str, datetime]:
+        """The IDs of the server's packs, and when each was turned on."""
+        async with self._db.execute(
+            "SELECT pack_id, enabled_at FROM server_packs WHERE guild_id = ? ORDER BY pack_id",
+            (guild_id,),
+        ) as cursor:
+            return {
+                pack_id: datetime.fromtimestamp(at, UTC)
+                for pack_id, at in await cursor.fetchall()
+            }
+
+    async def pack_servers(self) -> list[Server]:
+        """Servers with an announcement channel and at least one pack."""
+        async with self._db.execute(
+            f"SELECT {SERVER_COLUMNS} FROM servers s WHERE s.channel_id IS NOT NULL "
+            "AND EXISTS (SELECT 1 FROM server_packs p WHERE p.guild_id = s.guild_id)"
+        ) as cursor:
+            return [_server(row) for row in await cursor.fetchall()]
+
+    async def was_pack_announced(
+        self, guild_id: int, pack_id: str, entry_id: str, year: int
+    ) -> bool:
+        async with self._db.execute(
+            "SELECT 1 FROM pack_announcements "
+            "WHERE guild_id = ? AND pack_id = ? AND entry_id = ? AND year = ?",
+            (guild_id, pack_id, entry_id, year),
+        ) as cursor:
+            return await cursor.fetchone() is not None
+
+    async def claim_pack_entry(
+        self, guild_id: int, pack_id: str, entry_id: str, year: int
+    ) -> bool:
+        """Record an announcement. False means it was already recorded."""
+        async with self._db.execute(
+            "INSERT OR IGNORE INTO pack_announcements (guild_id, pack_id, entry_id, year) "
+            "VALUES (?, ?, ?, ?)",
+            (guild_id, pack_id, entry_id, year),
+        ) as cursor:
+            return cursor.rowcount > 0
+
+    async def release_pack_entry(
+        self, guild_id: int, pack_id: str, entry_id: str, year: int
+    ) -> None:
+        """Undo a claim whose message couldn't be sent, so that it is retried."""
+        await self._db.execute(
+            "DELETE FROM pack_announcements "
+            "WHERE guild_id = ? AND pack_id = ? AND entry_id = ? AND year = ?",
+            (guild_id, pack_id, entry_id, year),
         )
 
     # The birthday role

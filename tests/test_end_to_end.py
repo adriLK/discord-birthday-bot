@@ -129,7 +129,7 @@ async def test_registration_meets_discords_rules(database):
     async with RunningBot(database) as bot:
         assert bot.discord.intents == 1
         commands = {c["name"]: c for c in bot.discord.commands}
-        assert set(commands) == {"test", "birthday", "settings"}
+        assert set(commands) == {"test", "birthday", "settings", "packs"}
 
         group = commands["birthday"]
         assert group["dm_permission"] is False or group["contexts"] == [0]
@@ -163,6 +163,42 @@ async def test_registration_meets_discords_rules(database):
 
         assert size(group) <= 8000, "Discord's limit for one command and its subcommands"
         assert await bot.ctrl_c() == 0
+
+
+async def test_packs_from_file_to_post(database):
+    today = datetime.now(UTC)
+    (database.parent / "packs").mkdir()
+    (database.parent / "packs" / "test.csv").write_text(
+        "# name: Test\nid,name,month,day,image_url\n"
+        f"a,Ann Example,{today.month},{today.day},https://example.com/a.png\n",
+        encoding="utf-8",
+    )
+    async with RunningBot(database) as bot:
+        await bot.choose_channel(fake.CHANNEL)
+
+        async def pack_command(name, *options):
+            data = {"name": "packs", "options": [{"name": name, "type": 1, "options": list(options)}]}
+            return (await bot.discord.interact(data, fake.OWNER))["data"]["content"]
+
+        assert "off" in await pack_command("list")
+        sample = await bot.discord.interact(
+            {"name": "packs", "options": [{"name": "preview", "type": 1, "options": [option("pack", "test")]}]},
+            fake.OWNER,
+        )
+        assert "Ann Example" in sample["data"]["embeds"][0]["description"]
+        assert sample["data"]["flags"] & 64 and not bot.discord.posts
+        assert "is on" in await pack_command("enable", option("pack", "test"))
+        listed = await bot.command("upcoming", option("show", "test"))
+        assert "Ann Example" in listed
+        assert await bot.ctrl_c() == 0
+
+    async with RunningBot(database) as bot:  # The check at startup posts it.
+        await bot.wait_for_posts(1)
+        [post] = bot.discord.posts
+        assert "is Ann Example's birthday!" in post["embeds"][0]["description"]
+        assert post["embeds"][0]["image"]["url"] == "https://example.com/a.png"
+        assert await bot.ctrl_c() == 0
+        assert "Traceback" not in bot.output, bot.output
 
 
 async def test_every_command(database):

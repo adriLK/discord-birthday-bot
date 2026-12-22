@@ -109,7 +109,7 @@ async def test_upgraded_and_new_databases_are_identical(old, tmp_path):
     await reopen(new)
     tables = (
         "servers", "birthdays", "announcements", "birthday_days", "held_roles",
-        "birthday_pictures",
+        "birthday_pictures", "server_packs", "pack_announcements",
     )
     for table in tables:
         info = f"PRAGMA table_info({table})"

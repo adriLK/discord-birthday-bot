@@ -9,24 +9,29 @@ A Discord bot that saves members' birthdays and congratulates them at midnight i
 | `/birthday set month day [timezone]` | Everyone | Save or change your birthday |
 | `/birthday show [user]` | Everyone | Show a birthday. Time zones are only shown to their owner. |
 | `/birthday remove` | Everyone | Delete your birthday |
-| `/birthday upcoming` | Everyone | List the next 10 birthdays |
+| `/birthday upcoming [show]` | Everyone | List the next 10 birthdays: members' (the default), one of this server's packs, or all of them |
 | `/birthday copy server` | Everyone | Copy your own birthday, time zone and picture from another server you are in, replacing what you have saved here. The list only shows servers you are a member of. |
 | `/birthday picture [file]` | Everyone | Add or change your own birthday picture, if the server allows it. Leave empty to remove it. |
 | `/birthday preview [belated]` | Manage Server | Privately see the post, with yourself as the birthday person |
 | `/birthday purge [user] [user_id]` | Manage Server | Erase everything saved about a person. Pick a current member, or paste the ID of someone who left. |
-| `/settings setting [value]` | Manage Server (the role also needs Manage Roles) | Change a server setting, chosen by name: announcement channel, time zone, birthday messages, card color, member pictures or birthday role. Give no value to see the current one. |
+| `/settings setting [value]` | Manage Server (the role also needs Manage Roles) | Change a server setting, chosen by name: announcement channel, time zone, birthday messages, default message, card color, member pictures or birthday role. Give no value to see the current one. |
+| `/packs list` | Everyone | List the birthday packs and which are on here |
+| `/packs enable pack` / `/packs disable pack` | Manage Server | Turn a birthday pack on or off |
+| `/packs preview pack [page]` | Manage Server | Privately see the card for a random entry, or go through its cards 10 at a time to check pictures. The pack doesn't have to be on. |
 | `/test` | Everyone | Check that the bot is working |
 
 Announcements are off until an admin runs `/settings setting:Announcement channel channel:#birthdays`.
 
 ## Customizing messages
 
-Every announcement is a colored card with the person's avatar. It starts with a message that can't be edited:
+Every announcement is a colored card with the person's avatar. It starts with a birthday message, which by default is:
 
 | When | Message |
 |---|---|
 | On the day | Today, December 20, is Ann's birthday! 🎂 |
 | Up to 3 days late | December 20 was Ann's birthday! 🎂 |
+
+`/settings setting:Default message` rewrites that message for your server, with a box for the day and one for late posts. It can use the placeholders below and must include `{name}` or `{user}`. Clear a box to go back to the built-in wording. Birthday packs use it too, with `{user}` shown as the name.
 
 `/settings setting:Birthday messages` opens a pop-up with a box for each. Whatever you type is added after that message, in a new paragraph, and never replaces it. Clear a box to add nothing. The date is the birthday itself, without a year.
 
@@ -54,6 +59,57 @@ An admin can let members add their own picture to their birthday card with `/set
 - Total picture storage is capped by `picture_storage_gb` in `config.toml` (see Settings below). When it's full, a member who tries to add a picture is told there isn't enough storage space, and nothing is saved. Replacing your own picture counts only the difference. Before refusing, the bot deletes pictures of people who have left their server (or whose server the bot left), the longest saved first, and only as many as needed. Their birthdays stay, and current members' pictures are never deleted this way.
 - Pictures aren't reviewed, so a member could pick something unsuitable for the channel. Only turn this on if you trust your members. `/birthday purge` removes a person's picture along with everything else about them, and turning the setting off stops all pictures from posting.
 - `/birthday preview` shows your own picture, if you have one.
+
+## Birthday packs
+
+A pack is a list of birthdays that belong to no Discord user, such as a franchise's characters or U.S. presidents. Each is its own CSV file in the `packs` folder. Whoever runs the bot adds them, and each server chooses which to turn on. None are on until then.
+
+- Pack birthdays are posted in the announcement channel from midnight in the **server's** time zone. Each gets a card worded and laid out like a member's, with the picture at full width and the pack's name underneath. There is no avatar. All of a day's pack birthdays share one message (up to 10 cards a message), and members' birthdays are still posted separately.
+- Pack posts ping nobody, give no role, and don't use the server's added birthday messages.
+- Turning a pack on doesn't announce days that have already passed, and turning it off and on again doesn't repeat a post.
+- Pictures are `https://` links that Discord loads itself; the bot never downloads them. A link that stops working just leaves the card without a picture. The `pictures` setting is about members' own pictures and doesn't affect packs.
+
+### Making a pack
+
+1. Add a CSV file to `packs`. Its file name becomes the pack's ID (lowercase letters, digits and hyphens; not `users` or `all`):
+
+   ```text
+   # name: US Presidents
+   # description: A sample of U.S. presidents
+   id,name,month,day,image_url,year,pronoun,location,farm
+   james-polk,James K. Polk,11,2,https://example.com/polk.jpg,1795,he,"Pineville, North Carolina",
+   ```
+
+   Each `id` must be unique in the pack. Don't change it later, or that birthday can be announced a second time. `image_url` can be left empty, and so can the next four, or their columns left out:
+
+   - `year` is the year of birth (1 or later). With it, the card adds a second line, such as "He was born 231 years ago, in 1795." Without it, that line is left off.
+   - `pronoun` is `he`, `she`, `they` or `it`, used in that sentence. Left empty, it says "They were".
+   - `location` is the place of birth, up to 100 characters. The second line then reads "He was born in Pineville, North Carolina 231 years ago, in 1795." A place with a comma needs quotes in a text editor; spreadsheets add them for you.
+   - `farm` is where a racehorse was bred, up to 100 characters. The line then reads "born at Shadai Farm in Chitose, Hokkaido".
+
+   A pack can word that second line itself, with a line above the column line:
+
+   ```text
+   # message: The IRL racehorse was born{at_farm}{in_location} {years} ago, in {year}.
+   ```
+
+   | Placeholder | Becomes |
+   |---|---|
+   | `{year}` | The year of birth |
+   | `{years}` | How long ago that was, such as "31 years" |
+   | `{they_were}` | "He was", "She was", "They were" or "It was", from the entry's pronoun |
+   | `{location}` | The place of birth |
+   | `{in_location}` | " in " and the place, or nothing for an entry with no place |
+   | `{farm}` | The farm |
+   | `{at_farm}` | " at " and the farm, or nothing for an entry with no farm |
+   | `{name}` | The entry's name |
+   | `{date}` | The birthday, such as December 20 |
+
+   Without a `# message:` line it is `{they_were} born{at_farm}{in_location} {years} ago, in {year}.` A message that uses `{year}`, `{years}`, `{location}` or `{farm}` is left off entries without that detail; any other message is always shown. It can be up to 200 characters.
+
+2. Restart the bot. It reads the packs when it starts, so do this after any change to a CSV too. A file with a mistake is skipped, and the terminal says why.
+
+Only put in the folder pack files you trust.
 
 ## Birthday role
 
@@ -135,7 +191,7 @@ No token or internet connection is needed. The end-to-end tests run the bot agai
 
 ## Data
 
-Everything is stored in the `birthdays` folder, which git ignores. The bot makes it if it's missing. Back up that whole folder to back up the bot: `users.db` holds Discord IDs, month and day, optional time zone, when the birthday was saved, which years were announced or given a role, roles the bot has out, each server's settings, and the name and size of each picture. The pictures themselves are files in `birthdays/pictures`. The bot never holds a birth year.
+Everything is stored in the `birthdays` folder, which git ignores. The bot makes it if it's missing. Back up that whole folder to back up the bot: `users.db` holds Discord IDs, month and day, optional time zone, when the birthday was saved, which years were announced or given a role, roles the bot has out, each server's settings, the name and size of each picture, and which packs each server has on and what it has posted from them. The pictures themselves are files in `birthdays/pictures`. The bot never holds a birth year.
 
 When it starts, the bot deletes picture files that no saved picture refers to, such as leftovers from a crash, and warns about any saved picture whose file has gone missing. It only touches files in that folder named like the ones it makes.
 
@@ -151,10 +207,13 @@ config.toml                 the owner's settings, made on first run
 run.bat                     starts the bot on Windows
 cogs/birthday.py            commands and the announcement timer
 cogs/settings.py            the /settings command
+cogs/packs.py               the /packs commands
 cogs/template.py            /test
 scripts/dates.py          date rules
 scripts/zones.py          time zone search and lookup
 scripts/store.py          SQLite storage
+scripts/packs.py          reads and writes birthday packs
+packs/                      birthday packs, one CSV each
 scripts/migrations.py     database upgrades and backups
 scripts/config.py         reads config.toml
 scripts/storage.py        picture storage readout and warnings

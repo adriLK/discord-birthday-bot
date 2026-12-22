@@ -14,6 +14,7 @@ from discord.ext import commands, tasks
 from scripts import dates, messages, posts, role_rules, storage, zones
 from scripts.config import Config
 from scripts.message_modal import MessageModal
+from scripts.packs import Entry, Pack
 from scripts.role_manager import YIELD_EVERY, RoleManager
 from scripts.store import Birthday, BirthdayStore, NoBirthday, Server
 
@@ -25,6 +26,7 @@ QUARTER_HOURS = [time(h, m, tzinfo=UTC) for h in range(24) for m in (0, 15, 30, 
 USE_SERVER_ZONE = "default"
 MAX_CHOICES = 25  # Discord's limit.
 UPCOMING_SHOWN = 10
+SHOW_USERS, SHOW_ALL = "users", "all"  # packs.RESERVED keeps packs from using these.
 UPCOMING_LOOKUPS = 100  # Caps the API calls when many members have left.
 ROOM_LOOKUPS = 200  # Caps the API calls made to find pictures of people who left.
 
@@ -82,11 +84,13 @@ class BirthdayCog(
         store: BirthdayStore,
         clock: Callable[[], datetime] = dates.utcnow,
         config: Config | None = None,
+        packs: dict[str, Pack] | None = None,
     ) -> None:
         self.bot = bot
         self.store = store
         self.clock = clock
         self.config = config or Config()
+        self.packs = packs or {}
         self._busy = asyncio.Lock()
         self._closing = False
         self.roles = RoleManager(bot, store, self._busy, lambda: self._closing)
@@ -210,46 +214,93 @@ class BirthdayCog(
             await reply(interaction, "You don't have a birthday saved here.")
 
     @app_commands.command(name="upcoming", description="List the next birthdays.")
-    async def upcoming(self, interaction: discord.Interaction) -> None:
+    @app_commands.describe(show="Members (the default), one of this server's packs, or all")
+    async def upcoming(self, interaction: discord.Interaction, show: str | None = None) -> None:
+        guild_id = interaction.guild_id
+        choice = (show or SHOW_USERS).strip().lower()
+        enabled = await self.server_packs(guild_id)
+        if choice not in (SHOW_USERS, SHOW_ALL, *(pack.id for pack in enabled)):
+            # The same answer whether a pack is off here or doesn't exist.
+            await reply(interaction, "Pick `users`, `all` or one of this server's packs from the list.")
+            return
+
         # Looking up members can take longer than Discord's 3-second limit.
         await interaction.response.defer(ephemeral=True, thinking=True)
 
-        server = await self.store.server(interaction.guild_id)
+        server = await self.store.server(guild_id)
         now = self.clock()
-        entries = []
-        for birthday in await self.store.in_server(interaction.guild_id):
-            try:
-                zone = zones.resolve(birthday.timezone, server.timezone)
-                today = now.astimezone(zone).date()
-                next_day = dates.next_occurrence(birthday.month, birthday.day, today)
-            except Exception:
-                # One damaged row mustn't hide everybody else's birthday.
-                self.warn_once(("damaged", birthday.guild_id, birthday.user_id),
-                               "The birthday of user %d in server %d is damaged and is skipped",
-                               birthday.user_id, birthday.guild_id)
+        # Sorted by days away, members before packs. The last item is the member's
+        # ID, or the text of a pack birthday.
+        entries: list[tuple[int, int, int | str, str, int | str]] = []
+        if choice in (SHOW_USERS, SHOW_ALL):
+            for birthday in await self.store.in_server(guild_id):
+                try:
+                    zone = zones.resolve(birthday.timezone, server.timezone)
+                    today = now.astimezone(zone).date()
+                    next_day = dates.next_occurrence(birthday.month, birthday.day, today)
+                except Exception:
+                    # One damaged row mustn't hide everybody else's birthday.
+                    self.warn_once(("damaged", birthday.guild_id, birthday.user_id),
+                                   "The birthday of user %d in server %d is damaged and is skipped",
+                                   birthday.user_id, birthday.guild_id)
+                    continue
+                day = dates.format_day(birthday.month, birthday.day)
+                entries.append(((next_day - today).days, 0, birthday.user_id, day, birthday.user_id))
+        today = now.astimezone(zones.resolve(None, server.timezone)).date()
+        for pack in enabled:
+            if choice not in (SHOW_ALL, pack.id):
                 continue
-            entries.append(((next_day - today).days, birthday.user_id, birthday))
-        entries.sort(key=lambda entry: entry[:2])
+            for entry in pack.entries:
+                next_day = dates.next_occurrence(entry.month, entry.day, today)
+                label = messages.plain(entry.name)
+                if choice == SHOW_ALL:
+                    label += f" ({messages.plain(pack.name)})"
+                day = dates.format_day(entry.month, entry.day)
+                entries.append(((next_day - today).days, 1, entry.name, day, label))
+        entries.sort(key=lambda item: item[:3])
 
-        lines = []
-        for days, user_id, birthday in entries[:UPCOMING_LOOKUPS]:
-            try:
-                await interaction.guild.fetch_member(user_id)
-            except discord.NotFound:
-                continue  # They left the server.
+        lines, lookups, gave_up = [], 0, False
+        for days, kind, _, day, who in entries:
+            if kind == 0:
+                if lookups == UPCOMING_LOOKUPS:
+                    gave_up = True
+                    continue  # Pack birthdays further on need no lookup.
+                lookups += 1
+                try:
+                    await interaction.guild.fetch_member(who)
+                except discord.NotFound:
+                    continue  # They left the server.
+                who = f"<@{who}>"
             when = "today" if days == 0 else "tomorrow" if days == 1 else f"in {days} days"
-            day = dates.format_day(birthday.month, birthday.day)
-            lines.append(f"<@{user_id}>: **{day}** ({when})")
+            lines.append(f"{who}: **{day}** ({when})")
             if len(lines) == UPCOMING_SHOWN:
                 break
 
         if lines:
-            text = "\n".join(lines)
-        elif len(entries) > UPCOMING_LOOKUPS:
+            text = "\n".join(lines)[: messages.POST_LIMIT]
+        elif gave_up:
             text = f"None of the next {UPCOMING_LOOKUPS} birthdays are of current members."
         else:
             text = "No birthdays saved yet. Use `/birthday set`."
         await interaction.followup.send(text, ephemeral=True)
+
+    async def server_packs(self, guild_id: int) -> list[Pack]:
+        """The packs that are on in this server and present in the packs folder."""
+        ids = await self.store.enabled_packs(guild_id)
+        return [self.packs[pack_id] for pack_id in ids if pack_id in self.packs]
+
+    @upcoming.autocomplete("show")
+    async def show_choices(
+        self, interaction: discord.Interaction, current: str
+    ) -> list[app_commands.Choice[str]]:
+        options = [("Users", SHOW_USERS), ("All", SHOW_ALL)]
+        options += [(pack.name, pack.id) for pack in await self.server_packs(interaction.guild_id)]
+        text = current.strip().lower()
+        return [
+            app_commands.Choice(name=name, value=value)
+            for name, value in options
+            if text in name.lower() or text in value
+        ][:MAX_CHOICES]
 
     @app_commands.command(name="picture", description="Add or change your birthday picture.")
     @app_commands.describe(file="PNG, JPEG, GIF or WebP, up to 2 MB. Leave empty to remove yours.")
@@ -553,6 +604,10 @@ class BirthdayCog(
         except Exception:
             logger.exception("Birthday check failed; retrying in 15 minutes")
         try:
+            await self.check_packs()
+        except Exception:
+            logger.exception("Birthday pack check failed; retrying in 15 minutes")
+        try:
             await self.roles.check(self.clock())
         except Exception:
             logger.exception("Role check failed; retrying in 15 minutes")
@@ -615,6 +670,92 @@ class BirthdayCog(
                 await self.store.release(birthday, day)
                 raise
 
+    # Birthday packs
+
+    async def check_packs(self) -> None:
+        for server in await self.store.pack_servers():
+            try:
+                await self.announce_packs(server)
+            except Exception:
+                logger.exception("Couldn't announce birthday packs in server %d", server.guild_id)
+
+    async def due_in_packs(self, server: Server) -> dict[date, list[tuple[Pack, Entry]]]:
+        """The server's pack birthdays still to be announced, by the day they fell on."""
+        now = self.clock()
+        zone = zones.resolve(None, server.timezone)
+        due: dict[date, list[tuple[Pack, Entry]]] = {}
+        for pack_id, enabled_at in (await self.store.enabled_packs(server.guild_id)).items():
+            pack = self.packs.get(pack_id)
+            if pack is None:
+                self.warn_once(
+                    ("pack", server.guild_id, pack_id),
+                    "Server %d has the birthday pack %s on, but it isn't in the packs folder",
+                    server.guild_id,
+                    pack_id,
+                )
+                continue
+            for count, entry in enumerate(pack.entries, 1):
+                if count % YIELD_EVERY == 0:
+                    await asyncio.sleep(0)
+                day = dates.due_occurrence(entry.month, entry.day, zone, enabled_at, now)
+                if day and not await self.store.was_pack_announced(
+                    server.guild_id, pack_id, entry.id, day.year
+                ):
+                    due.setdefault(day, []).append((pack, entry))
+        return due
+
+    async def announce_packs(self, server: Server) -> None:
+        guild = self.bot.get_guild(server.guild_id)
+        if guild is None or guild.unavailable:
+            return
+        channel = guild.get_channel(server.channel_id)
+        if channel is None:
+            self.warn_once(
+                ("channel", guild.id, server.channel_id),
+                "Birthday channel in server %d no longer exists",
+                guild.id,
+            )
+            return
+        today = self.clock().astimezone(zones.resolve(None, server.timezone)).date()
+        for day, birthdays in sorted((await self.due_in_packs(server)).items()):
+            birthdays.sort(key=lambda pair: (pair[0].name, pair[1].name))
+            size = posts.PACK_POST_SIZE
+            for start in range(0, len(birthdays), size):
+                batch = birthdays[start : start + size]
+                await self.post_packs(server, guild, channel, day, batch, late=day < today)
+
+    async def post_packs(
+        self,
+        server: Server,
+        guild: discord.Guild,
+        channel: discord.abc.Messageable,
+        day: date,
+        batch: list[tuple[Pack, Entry]],
+        late: bool,
+    ) -> None:
+        async with self._busy:
+            # Settings may have changed while earlier posts were being sent.
+            if self._closing or await self.store.server(guild.id) != server:
+                return
+            enabled = await self.store.enabled_packs(guild.id)
+            claimed = []
+            for pack, entry in batch:
+                if pack.id in enabled and await self.store.claim_pack_entry(
+                    guild.id, pack.id, entry.id, day.year
+                ):
+                    claimed.append((pack, entry))
+            if not claimed:
+                return
+            try:
+                await channel.send(
+                    **posts.build_pack(server, guild, channel, claimed, belated=late, day=day),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+            except Exception:
+                for pack, entry in claimed:
+                    await self.store.release_pack_entry(guild.id, pack.id, entry.id, day.year)
+                raise
+
 
 async def setup(bot: commands.Bot) -> None:
-    await bot.add_cog(BirthdayCog(bot, bot.store, config=bot.config))
+    await bot.add_cog(BirthdayCog(bot, bot.store, config=bot.config, packs=bot.packs))

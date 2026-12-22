@@ -50,4 +50,5 @@ def stop_when_told() -> None:
 threading.Thread(target=stop_when_told, daemon=True).start()
 
 # main() is never called, so the real .env and token are never loaded.
-bot.DiscordBot(Path(database)).run("fake-token", root_logger=True)
+packs_folder = Path(database).parent / "packs"  # Never the real packs.
+bot.DiscordBot(Path(database), packs_path=packs_folder).run("fake-token", root_logger=True)

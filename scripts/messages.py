@@ -10,6 +10,9 @@ DEFAULT_MESSAGE = "Today, {date}, is {name}'s birthday! 🎂"
 DEFAULT_BELATED = "{date} was {name}'s birthday! 🎂"
 
 INPUT_LIMIT = 1000  # What the pop-up accepts.
+# The default message is short, so that ten pack cards fit in one post.
+DEFAULT_INPUT_LIMIT = 300
+DEFAULT_RESULT_LIMIT = 500  # With the placeholders filled in.
 POST_LIMIT = 2000  # Discord's limit on a message.
 
 # The longest each placeholder can become. Escaping can double a name.
@@ -24,14 +27,19 @@ def custom(server: Server, belated: bool) -> str | None:
     return server.belated_message if belated else server.message
 
 
+def default(server: Server, belated: bool) -> str:
+    """The birthday message itself: the server's wording, or the built-in one."""
+    own = server.default_belated if belated else server.default_message
+    return own or (DEFAULT_BELATED if belated else DEFAULT_MESSAGE)
+
+
 def compose(default: str, extra: str | None) -> str:
     """The birthday message, then the admin's text in a new paragraph."""
     return f"{default}\n\n{extra}" if extra else default
 
 
 def template(server: Server, belated: bool) -> str:
-    default = DEFAULT_BELATED if belated else DEFAULT_MESSAGE
-    return compose(default, custom(server, belated))
+    return compose(default(server, belated), custom(server, belated))
 
 
 def normalize(text: str) -> str | None:

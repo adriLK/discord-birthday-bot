@@ -16,7 +16,7 @@ import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
-from scripts import storage
+from scripts import packs, storage
 from scripts.config import Config, ConfigError, create_if_missing
 from scripts.config import load as load_config
 from scripts.store import BirthdayStore
@@ -25,11 +25,15 @@ logger = logging.getLogger("discord_bot")
 
 DATABASE_PATH = Path(__file__).with_name("birthdays") / "users.db"
 CONFIG_PATH = Path(__file__).with_name("config.toml")
+PACKS_PATH = Path(__file__).with_name("packs")
 
 
 class DiscordBot(commands.Bot):
     def __init__(
-        self, database_path: Path = DATABASE_PATH, config: Config | None = None
+        self,
+        database_path: Path = DATABASE_PATH,
+        config: Config | None = None,
+        packs_path: Path = PACKS_PATH,
     ) -> None:
         super().__init__(
             command_prefix=commands.when_mentioned,
@@ -39,6 +43,8 @@ class DiscordBot(commands.Bot):
         )
         self.database_path = database_path
         self.config = config or Config()
+        self.packs_path = packs_path
+        self.packs: dict[str, packs.Pack] = {}
         self.store: BirthdayStore | None = None
 
     async def setup_hook(self) -> None:
@@ -46,9 +52,11 @@ class DiscordBot(commands.Bot):
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.store = await BirthdayStore.open(self.database_path)
         await storage.report(self.store, self.config)
+        self.packs = packs.load_folder(self.packs_path)
         await self.load_extension("cogs.template")
         await self.load_extension("cogs.birthday")
         await self.load_extension("cogs.settings")
+        await self.load_extension("cogs.packs")
         synced = await self.tree.sync()
         logger.info("Synced %d slash command(s)", len(synced))
 

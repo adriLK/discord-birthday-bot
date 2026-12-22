@@ -8,7 +8,7 @@ from discord.ext import commands
 
 from cogs.birthday import PERMISSION_NAMES, reply, server_zone_choices
 from scripts import messages, posts, role_rules, zones
-from scripts.message_modal import MessageModal
+from scripts.message_modal import DefaultMessageModal, MessageModal
 from scripts.store import BirthdayStore
 
 logger = logging.getLogger("discord_bot.settings")
@@ -18,6 +18,7 @@ SETTINGS = {
     "channel": ("Announcement channel", "channel"),
     "timezone": ("Time zone", "timezone"),
     "message": ("Birthday messages", None),  # Typed into a pop-up.
+    "default": ("Default message", None),  # Also a pop-up.
     "color": ("Card color", "color"),
     "pictures": ("Member pictures", "pictures"),
     "role": ("Birthday role", "role"),
@@ -102,6 +103,9 @@ class SettingsCog(commands.Cog):
         elif key == "message":
             server = await self.store.server(interaction.guild_id)
             await interaction.response.send_modal(MessageModal(self.store, server))
+        elif key == "default":
+            server = await self.store.server(interaction.guild_id)
+            await interaction.response.send_modal(DefaultMessageModal(self.store, server))
         elif key == "color":
             await self.color(interaction, color)
         elif key == "pictures":

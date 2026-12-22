@@ -10,7 +10,7 @@ from discord import app_commands
 import guilds
 from scripts import messages, posts
 from scripts.config import GB, Config
-from scripts.message_modal import MessageModal
+from scripts.message_modal import DefaultMessageModal, MessageModal
 from scripts.store import Birthday, Server
 from cogs.birthday import BirthdayCog
 from cogs.settings import SETTINGS, SettingsCog
@@ -712,3 +712,39 @@ async def test_check_safely_runs_roles_even_if_announcements_fail(admin, monkeyp
     monkeypatch.setattr(admin.cog.roles, "check", roles)
     await admin.cog.check_safely()
     roles.assert_awaited_once()
+
+
+# The default message
+
+
+async def submit_default(store, day, late, allowed=True):
+    modal = DefaultMessageModal(store, await store.server(GUILD))
+    modal.message._value, modal.belated._value = day, late
+    i = MagicMock(guild_id=GUILD)
+    i.permissions = discord.Permissions(manage_guild=allowed)
+    i.response.send_message = AsyncMock()
+    await modal.on_submit(i)
+    return i.response.send_message.call_args.args[0]
+
+
+async def test_the_default_message_can_be_rewritten_and_restored(store):
+    text = await submit_default(store, "HBD {name} ({date})", messages.DEFAULT_BELATED)
+    assert "**yours**" in text and "**built-in**" in text
+    server = await store.server(GUILD)
+    assert (server.default_message, server.default_belated) == ("HBD {name} ({date})", None)
+    await store.set_messages(GUILD, "Extra", None)
+    server = await store.server(GUILD)
+    assert messages.template(server, False) == "HBD {name} ({date})\n\nExtra"
+    await submit_default(store, "  ", "")
+    assert (await store.server(GUILD)).default_message is None
+
+
+@pytest.mark.parametrize("bad", ["Happy birthday!", "{name} " * 40])
+async def test_a_bad_default_message_is_not_saved(store, bad):
+    assert "Not saved" in await submit_default(store, bad, "")
+    assert (await store.server(GUILD)).default_message is None
+
+
+async def test_only_admins_save_the_default_message(store):
+    assert "Manage Server" in await submit_default(store, "{name}", "", allowed=False)
+    assert (await store.server(GUILD)).default_message is None

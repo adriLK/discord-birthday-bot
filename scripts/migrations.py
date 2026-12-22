@@ -108,6 +108,33 @@ MIGRATIONS: tuple[tuple[Step, ...], ...] = (
         _write_pictures_as_files,
         "ALTER TABLE birthday_pictures DROP COLUMN data",
     ),
+    # 7: birthday packs. The packs are files of their own; this is only which
+    # servers have each one on, and what has been posted.
+    (
+        """
+        CREATE TABLE server_packs (
+            guild_id   INTEGER NOT NULL,
+            pack_id    TEXT NOT NULL,
+            enabled_at INTEGER NOT NULL,  -- So birthdays already past aren't announced
+            PRIMARY KEY (guild_id, pack_id)
+        )
+        """,
+        # Kept when a pack is turned off, so turning it on again can't repeat a post.
+        """
+        CREATE TABLE pack_announcements (
+            guild_id INTEGER NOT NULL,
+            pack_id  TEXT NOT NULL,
+            entry_id TEXT NOT NULL,
+            year     INTEGER NOT NULL,
+            PRIMARY KEY (guild_id, pack_id, entry_id, year)
+        )
+        """,
+    ),
+    # 8: a server's own wording for the birthday message. NULL is the built-in one.
+    (
+        "ALTER TABLE servers ADD COLUMN default_message TEXT",
+        "ALTER TABLE servers ADD COLUMN default_belated TEXT",
+    ),
 )
 
 LATEST = len(MIGRATIONS)
