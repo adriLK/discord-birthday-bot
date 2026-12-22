@@ -1,0 +1,141 @@
+# name: Umamusume
+# timezone: Asia/Tokyo
+# description: Every playable character in Umamusume: Pretty Derby.
+# message: The real-life racehorse was born{at_birthplace}{in_birth_region} {years} ago, in {year}.
+id,name,month,day,image_url,year,pronoun,birth_region,birthplace
+admire-groove,Admire Groove,4,30,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/1b6233c9460c45be81a034dd53ffe7b7/admiregroove_list.png,2000,she,"Hayakita, Hokkaido",
+admire-vega,Admire Vega,3,12,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/925d48819455476abc12ff3577a35ea9/admirevega_list.png,1996,she,"Hayakita, Hokkaido",Northern Farm
+agnes-digital,Agnes Digital,5,15,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/6b560061c3234a36be1640bc6c67e00d/agnesdigital_list.png,1997,she,"Paris, Kentucky",Runnymede Farm
+agnes-tachyon,Agnes Tachyon,4,13,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/0b6e09c2dbdb4cacb16c87571f3b257b/agnestachyon_list.png,1998,she,"Chitose, Hokkaido",
+air-groove,Air Groove,4,6,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/479656c2d22a4ca18480c52185335b15/airgroove_list.png,1993,she,"Hayakita, Hokkaido",Shadai Farm Hayakita
+air-messiah,Air Messiah,2,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/9b3c204c205f4e76ae1c31f3db2e9646/airmessiah_list.png,2002,she,"Chitose, Hokkaido",
+air-shakur,Air Shakur,2,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/774a464f460547fe9a153b535d2b1984/airshakur_list.png,1997,she,"Chitose, Hokkaido",
+almond-eye,Almond Eye,3,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/6009fc8852bf4db3930510850c2bc8e9/almondeye_list.png,2015,she,"Abira, Hokkaido",Northern Farm
+aston-machan,Aston Machan,3,5,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/0ca3971ec9fd4a998cef1328f23ba730/astonmachan_list.png,2004,she,"Chitose, Hokkaido",Shadai Farm
+bamboo-memory,Bamboo Memory,5,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/6f5207cad44044c5a5b7ebffda2d80e7/bamboomemory_list.png,1985,she,"Urakawa, Hokkaido",Bamboo Farm
+believe,Believe,4,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/142f6ac947e7444bb5235b1e17c8c5b7/believe_list.png,1998,she,"Mukawa, Hokkaido",
+biko-pegasus,Biko Pegasus,2,8,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/778cde50d585476dbb7aa01d9e2ba248/bikopegasus_list.png,1991,she,"Kentucky, USA",
+biwa-hayahide,Biwa Hayahide,3,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5a779ba26d434e409062c6ac89e7db2d/biwahayahide_list.png,1990,she,"Koori, Fukushima",Hayata Farm
+bubble-gum-fellow,Bubble Gum Fellow,4,11,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/eb96eb8435944a0abb98c3893afa588a/bubblegumfellow_list.png,1993,she,"Chitose, Hokkaido",Shadai Farm
+buena-vista,Buena Vista,3,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/7f12ea9d50b44a4a9e0b8956eb1fd223/buenavista_list.png,2006,she,"Hayakita, Hokkaido",Northern Farm
+calstone-light-o,Calstone Light O,5,3,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/f1702e191d4045e3854dca9f074228fe/calstonelighto_list.png,1998,she,"Urakawa, Hokkaido",Oshima Farm
+cesario,Cesario,3,31,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/93c31193c3314ba9b7bb92598bcba30b/cesario_list.png,2002,she,"Hayakita, Hokkaido",Northern Farm
+cheval-grand,Cheval Grand,3,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5cf740ed13c64829a4f7b73487d180ff/chevalgrand_list.png,2012,she,"Abira, Hokkaido",
+chrono-genesis,Chrono Genesis,3,6,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/e515893fdf2249a8abe6602ee5ebc95e/chronogenesis_list.png,2016,she,"Abira, Hokkaido",Northern Farm
+copano-rickey,Copano Rickey,3,24,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/2072a3ff37c343e9a0669eee3894b6fa/copanorickey_list.png,2010,she,"Hidaka, Hokkaido",
+curren-bouquetdor,Curren Bouquetd'or,4,23,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/65ff1570a4ef40af9d00918eb94a9e6f/currenbouquetdor_list.png,2016,she,"Chitose, Hokkaido",Shadai Farm
+curren-chan,Curren Chan,3,31,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/bbd93a3db4c54416bb3f7792689d106b/currenchan_list.png,2007,she,"Chitose, Hokkaido",Shadai Farm
+daiichi-ruby,Daiichi Ruby,4,15,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/4899801222cd459488b99fb94f716e65/daiichiruby_list.png,1987,she,"Urakawa, Hokkaido",Ogifushi Farm
+daitaku-helios,Daitaku Helios,4,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/decc332003964b6db79967dda717fee6/daitakuhelios_list.png,1987,she,"Biratori, Hokkaido",Shimizu Farm
+daiwa-scarlet,Daiwa Scarlet,5,13,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/bc82096dd018407690fcbca17a20ae18/daiwascarlet_list.png,2004,she,"Chitose, Hokkaido",Shadai Farm
+dantsu-flame,Dantsu Flame,4,19,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/9367bd41586947ecb0d7d83e9a16e431/dantsuflame_list.png,1998,she,"Urakawa, Hokkaido",Nobuoka Farm
+daring-heart,Daring Heart,3,9,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/837386c50db047d9b723a27440b35e58/daringheart_list.png,2002,she,"Chitose, Hokkaido",Shadai Farm
+daring-tact,Daring Tact,4,15,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/9cbf0e8af9fc4d95a274b03319834a3e/daringtact_list_2.png,2017,she,"Hidaka, Hokkaido",Hasegawa Farm
+dream-journey,Dream Journey,2,24,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/7ec1f7674eb34eafb8bc4cec6e8ab343/dreamjourney_list.png,2004,she,"Shiraoi, Hokkaido",
+duramente,Duramente,3,22,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5ba2e3004acd4cdc8d9b0e7f0bf7cbe0/duramente_list.png,2012,she,"Abira, Hokkaido",
+durandal,Durandal,5,25,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/54adb7d4190642e4a9d29b6e8da8ddf8/durandal_list.png,1999,she,"Chitose, Hokkaido",Shadai Farm
+eishin-flash,Eishin Flash,3,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/2e87602a093f4e6ab13a3d5215f63038/eishinflash_list.png,2007,she,"Chitose, Hokkaido",
+el-condor-pasa,El Condor Pasa,3,17,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/d29681f88e0746508ab45ed552f9ae6e/elcondorpasa_list.png,1995,she,"Versailles, Kentucky",Lane's End Farm Oak Tree Division
+epiphaneia,Epiphaneia,2,11,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5a9f49152d614451a8ee0957fe3a28d1/epiphaneia_list.png,2010,she,"Abira, Hokkaido",Northern Farm
+espoir-city,Espoir City,4,22,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/6c6e4c6387bc40fd9a3f63e2b414f62a/espoircity_list.png,2005,she,"Monbetsu, Hokkaido",
+fenomeno,Fenomeno,4,20,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/d2d0f8f360cb46109a7acae5ce630be9/fenomeno_list.png,2009,she,"Biratori, Hokkaido",Oiwake Farm
+fine-motion,Fine Motion,1,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/6bd53dfa4a6a49dc8478e225943ee0e3/finemotion_list.png,1999,she,Ireland,Baronstown Stud
+fuji-kiseki,Fuji Kiseki,4,15,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/ce7748228f1944deab2d263f2f527638/fujikiseki_list.png,1992,she,"Chitose, Hokkaido",Shadai Farm
+furioso,Furioso,5,1,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/3de9f0dba51749d1828aee4adaf39549/furioso_list.png,2004,she,"Niikappu, Hokkaido",
+fusaichi-pandora,Fusaichi Pandora,2,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/be5f9ba589d34592bc05a22e347c7a77/fusaichipandora_list.png,2003,she,"Abira, Hokkaido",
+gentildonna,Gentildonna,2,20,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/c3c0c457704a447c9061d1631588f2c8/gentildonna_list.png,2009,she,"Abira, Hokkaido",Northern Farm
+gold-city,Gold City,4,16,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/096e7b2787ea40c9882f5a797d545d23/goldcity_list.png,1984,she,"Monbetsu, Hokkaido",Tanaka Farm
+gold-ship,Gold Ship,3,6,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/b6b50669a65f4c3ba0434206532c561d/goldship_list.png,2009,she,"Hidaka, Hokkaido",Deguchi Farm
+gran-alegria,Gran Alegria,1,24,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/186354558c8c4dec98c37d6e67cc2464/granalegria_list.png,2016,she,"Abira, Hokkaido",Northern Farm
+grass-wonder,Grass Wonder,2,18,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/aee4caf3e84244a492c21e6e8fe49b6b/grasswonder_list.png,1995,she,"Kentucky, USA",Darby Dan Farm
+haru-urara,Haru Urara,2,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/ab34862a2ae0421ca01b42c161761f21/haruurara_list.png,1996,she,"Mitsuishi, Hokkaido",Nobuta Farm
+hishi-akebono,Hishi Akebono,2,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/c6ecf416eb414e24ac53bacd057fd2ad/hishiakebono_list.png,1992,she,the United States,
+hishi-amazon,Hishi Amazon,3,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/eb835aeb20374658ab98d6fc2b38f538/hishiamazon_list.png,1991,she,"Kentucky, USA",Taylor Made Farm
+hishi-miracle,Hishi Miracle,3,31,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/13f8dd98962c42d6b33644fe5f59595d/hishimiracle_list.png,1999,she,"Mitsuishi, Hokkaido",Otsuka Farm
+hokko-tarumae,Hokko Tarumae,5,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/f53900276c384a5884e81476465bcbe0/hokkotarumae_list.png,2009,she,"Urakawa, Hokkaido",
+ikuno-dictus,Ikuno Dictus,4,16,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/fc93e52618534b6c88eddf78570851aa/ikunodictus_list.png,1987,she,"Urakawa, Hokkaido",
+inari-one,Inari One,5,7,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/3f76404022de4285b5af8e9bb1a5648f/inarione_list.png,1984,she,"Monbetsu, Hokkaido",Yamamoto Farm
+ines-fujin,Ines Fujin,4,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/aa6edad3e72244a08b0299e5435f35b8/inesfujin_list.png,1987,she,"Urakawa, Hokkaido",Nakamura Farm
+jungle-pocket,Jungle Pocket,5,7,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/e3f353e616aa490d988b909e8acb237b/junglepocket_list.png,1998,she,"Hayakita, Hokkaido",
+ksmiracle,K.S.Miracle,3,16,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/2b2b6f02405e43f1a65592a370401109/k-s-miracle_list.png,1988,she,"Kentucky, USA",
+katsuragi-ace,Katsuragi Ace,4,24,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/28479a70523e471cb84ac10b4b1ff114/katsuragiace_list.png,1980,she,"Mitsuishi, Hokkaido",Katayama Farm
+kawakami-princess,Kawakami Princess,6,5,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/e4e38a1329b94e4391cb1be2455ad120/kawakamiprincess_list.png,2003,she,"Mitsuishi, Hokkaido",Mitsuishi Kawakami Farm
+king-halo,King Halo,4,28,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/eb01acda524d4f28b38d4d699fbaa47e/kinghalo_list.png,1995,she,"Niikappu, Hokkaido",
+kiseki,Kiseki,5,13,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/7134544fbb3d4cc38936414e1dadd3f7/kiseki_list.png,2014,she,"Hidaka, Hokkaido",
+kitasan-black,Kitasan Black,3,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/94e780747b6c447fa48c99052cd7e2de/kitasanblack_list.png,2012,she,"Hidaka, Hokkaido",Yanagawa Farm
+loves-only-you,Loves Only You,3,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/abbfc5bb547f4d03a886e10f1072d603/lovesonlyyou_list.png,2016,she,"Abira, Hokkaido",
+lucky-lilac,Lucky Lilac,4,3,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/781af99cf1d84e63bc2026538f0a55a5/luckylilac_list.png,2015,she,"Abira, Hokkaido",
+manhattan-cafe,Manhattan Cafe,3,5,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/ca853da2596e4a339222b293579fa889/manhattancafe_list.png,1998,she,"Chitose, Hokkaido",Shadai Farm
+maruzensky,Maruzensky,5,19,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/caaeb3fdb43a4056943b2849e43402fb/maruzensky_list.png,1974,she,"Hayakita, Hokkaido",
+marvelous-sunday,Marvelous Sunday,5,31,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/b3af712d8ccf4c4094de92e2aaffc3c4/marveloussunday_list.png,1992,she,"Niikappu, Hokkaido",Hayata Farm
+matikanefukukitaru,Matikanefukukitaru,5,22,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/77837c8a379c452aa44e55a3b36a07c9/matikanefukukitaru_list.png,1994,she,"Urakawa, Hokkaido",
+matikanetannhauser,Matikanetannhauser,5,7,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/e7c65191769c49acab4fbbbf43887de1/matikanetannhauser_list.png,1989,she,"Biratori, Hokkaido",
+mayano-top-gun,Mayano Top Gun,3,24,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/653ba32321a240728d848fe16b8660a9/mayanotopgun_list.png,1992,she,"Niikappu, Hokkaido",Kawakami Farm
+meisho-doto,Meisho Doto,3,25,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/c45afaaf78dd481c9e918e50e6181134/meishodoto_list.png,1996,she,Ireland,
+mejiro-ardan,Mejiro Ardan,3,28,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5882fc435fab47278954eb9cd756f7a2/mejiroardan_list.png,1985,she,"Date, Hokkaido",Mejiro Farm
+mejiro-bright,Mejiro Bright,4,19,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/e97d5a3de746495593b33c225e2902e5/mejirobright_list.png,1994,she,"Date, Hokkaido",Mejiro Farm
+mejiro-dober,Mejiro Dober,5,6,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/35293ceb39e54f9c8ebfb4407dc4eb48/mejirodober_list.png,1994,she,"Date, Hokkaido",Mejiro Farm
+mejiro-mcqueen,Mejiro McQueen,4,3,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/b54190968d3644ecb42a708d0f6a084c/mejiromcqueen_list.png,1987,she,"Urakawa, Hokkaido",Yoshida Farm
+mejiro-palmer,Mejiro Palmer,3,21,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/54e5614a3eac44e6a0e8b4f4a2e3ed4d/mejiropalmer_list.png,1987,she,"Date, Hokkaido",Mejiro Farm
+mejiro-ramonu,Mejiro Ramonu,4,9,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5d6e67035f7f4fcca64d9ed93b0ee241/mejiroramonu_list.png,1983,she,"Date, Hokkaido",Mejiro Farm
+mejiro-ryan,Mejiro Ryan,4,11,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/48ba7bf78f364f819e141d8e54594a8e/mejiroryan_list.png,1987,she,"Date, Hokkaido",Mejiro Farm
+mihono-bourbon,Mihono Bourbon,4,25,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/480c33efca85474aa5818d01a4b1e59c/mihonobourbon_list.png,1989,she,"Monbetsu, Hokkaido",Haraguchi Farm
+mr-cb,Mr. C.B.,4,7,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/3488578cbbb04e63988ad45d74795cde/mrcb_list.png,1980,she,"Urakawa, Hokkaido",Okamoto Farm
+nakayama-festa,Nakayama Festa,4,5,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5720bd42899f47499c079d5cc2458e50/nakayamafesta_list.png,2006,she,"Mukawa, Hokkaido",
+narita-brian,Narita Brian,5,3,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/cdf5701489cb4d3da86b76de708418db/naritabrian_list.png,1991,she,"Niikappu, Hokkaido",Hayata Farm
+narita-taishin,Narita Taishin,6,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/4371cd67a6e04442b7d9e03626aa39da/naritataishin_list.png,1990,she,"Niikappu, Hokkaido",
+narita-top-road,Narita Top Road,4,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/3f60d51fd01149148b6f7b59997632b2/naritatoproad_list.png,1996,she,"Monbetsu, Hokkaido",Sasaki Farm
+neo-universe,Neo Universe,5,21,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/10f27dc4dfd0425d9dab1b46d6d50690/neouniverse_list.png,2000,she,"Chitose, Hokkaido",Shadai Farm
+nice-nature,Nice Nature,4,16,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/edb0ea3aa20248799927528bc8726e08/nicenature_list.png,1988,she,"Urakawa, Hokkaido",Watanabe Farm
+nishino-flower,Nishino Flower,4,19,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/acff3a5cc385458383764856832a82c5/nishinoflower_list.png,1989,she,"Mukawa, Hokkaido",Nishiyama Farm
+no-reason,No Reason,6,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/4d848a9d09eb4d4996321debd8c22c8c/noreason_list.png,1999,she,"Niikappu, Hokkaido",
+north-flight,North Flight,4,12,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/950f5f8d81df4d9b97a9cc2361b632be/northflight_list.png,1990,she,"Urakawa, Hokkaido",
+oguri-cap,Oguri Cap,3,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/0095545db55e4030b50f0e58604e0520/oguricap_list.png,1985,she,"Mitsuishi, Hokkaido",
+orfevre,Orfevre,5,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/1a5c8514113b4c1dba972e9508e0ed78/orfevre_list.png,2008,she,"Shiraoi, Hokkaido",Shiraoi Farm
+phalaenopsis,Phalaenopsis,4,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/a71dc787083a49c7b0010755cdb31dc3/phalaenopsis_list.png,1995,she,"Niikappu, Hokkaido",
+red-desire,Red Desire,4,19,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/d20a53c8c7be42d79bcb938abcff5e19/reddesire_list.png,2006,she,"Chitose, Hokkaido",Shadai Farm
+rhein-kraft,Rhein Kraft,4,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/cfd166d87db64907b4ffd176f50af1cd/rheinkraft_list.png,2002,she,"Hayakita, Hokkaido",Northern Farm
+rice-shower,Rice Shower,3,5,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/8c203ea11f8a47d0b58296fdcdadd82b/riceshower_01_list.png,1989,she,"Noboribetsu, Hokkaido",Utopia Farm
+rose-kingdom,Rose Kingdom,5,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/d8395693e7d44d58b051d29b85acf0ea/rosekingdom_list.png,2007,she,"Abira, Hokkaido",
+royce-and-royce,Royce and Royce,3,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/81d3c0e88c144e8f9fa328f581ade44f/royceandroyce_list.png,1990,she,"Hayakita, Hokkaido",
+rulership,Rulership,5,15,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/84a7d75432a94a11ba16dc515263342e/rulership_list.png,2007,she,"Abira, Hokkaido",
+sakura-bakushin-o,Sakura Bakushin O,4,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/84bea2aa55464ce1814700575202f21a/sakurabakushino_list.png,1989,she,"Hayakita, Hokkaido",Shadai Farm Hayakita
+sakura-chiyono-o,Sakura Chiyono O,2,19,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/07f4b9a6a6984b74b0e9f4c06cff07f0/sakurachiyonoo_list.png,1985,she,"Shizunai, Hokkaido",Tanioka Farm
+sakura-laurel,Sakura Laurel,5,8,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/37b9b1f564234e3ea98bfeddbe452848/sakuralaurel_list.png,1991,she,"Shizunai, Hokkaido",Tanioka Farm
+satono-crown,Satono Crown,3,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/749b7b5716904f79bb16749de4bdaff6/satonocrown_list.png,2012,she,Japan,
+satono-diamond,Satono Diamond,1,30,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/75073e52e88c432f80a4e60333884f77/satonodiamond_list.png,2013,she,"Abira, Hokkaido",
+seeking-the-pearl,Seeking the Pearl,4,16,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/7ae751ce6dfd4cf08b6dc81b6e0526ab/seekingthepearl_list.png,1994,she,"Virginia, USA",Lazy Lane Stables
+seiun-sky,Seiun Sky,4,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/97e45e2926de43e79c55295a7378c2d4/seiunsky_list.png,1995,she,"Mukawa, Hokkaido",Nishiyama Farm
+shinko-windy,Shinko Windy,4,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5ebd10d2a828409093747427da23ee19/shinkowindy_list.png,1993,she,"Urakawa, Hokkaido",
+silence-suzuka,Silence Suzuka,5,1,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/3192b6b2ec81493ca2cdb901f31fabab/silencesuzuka_list.png,1994,she,"Biratori, Hokkaido",Inahara Farm
+sirius-symboli,Sirius Symboli,3,26,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/b5f37d052b064e868b9695b06bc67f41/siriussymboli_list.png,1982,she,"Monbetsu, Hokkaido",
+smart-falcon,Smart Falcon,4,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/7ceffc005e594501822ac3d58db4e1e1/smartfalcon_list.png,2005,she,"Shizunai, Hokkaido",
+sounds-of-earth,Sounds of Earth,4,12,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/b17330e872874656976f15d93b424a76/soundsofearth_list.png,2011,she,"Chitose, Hokkaido",
+special-week,Special Week,5,2,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/2e5d34d593f5460caf8045671798d4e4/specialweek_list.png,1995,she,"Monbetsu, Hokkaido",Hidaka Taiyo Farm
+stay-gold,Stay Gold,3,24,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/1ae64df3a200487b88facc86e7ffd103/staygold_list.png,1994,she,"Shiraoi, Hokkaido",Shiraoi Farm
+still-in-love,Still in Love,5,2,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/ce53c7d0280049c3b9f474955ef9e51b/stillinlove_list.png,2000,she,"Monbetsu, Hokkaido",
+super-creek,Super Creek,5,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/3316aa27ddf54fa0bb4af195af3e67de/supercreek_list.png,1985,she,"Monbetsu, Hokkaido",Kashiwadai Farm
+sweep-tosho,Sweep Tosho,5,9,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5d243633c0ef415bb48702d0c8531308/sweeptosho_list.png,2001,she,"Shizunai, Hokkaido",Tosho Farm
+symboli-kris-s,Symboli Kris S,1,21,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/cf2cb0069c144ff4ace3ba7f0c04b120/symbolikriss_list.png,1999,she,"Lexington, Kentucky",Mill Ridge Farm
+symboli-rudolf,Symboli Rudolf,3,13,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/ff6ad42816db4b82bb7393c7b987f817/symbolirudolf_list.png,1981,she,"Monbetsu, Hokkaido",
+taiki-shuttle,Taiki Shuttle,3,23,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/02bf653dc681485c958cff8768ca5fd5/taikishuttle_list.png,1994,she,"Kentucky, USA",Taiki Farm
+tamamo-cross,Tamamo Cross,5,23,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/380fca1269d048abb5a0db0e01cc4ac0/tamamocross_list.png,1984,she,"Niikappu, Hokkaido",Nishikino Farm
+tanino-gimlet,Tanino Gimlet,5,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/38ba273b41354eb2871ca785740107e5/taninogimlet_list.png,1999,she,"Shizunai, Hokkaido",
+tap-dance-city,Tap Dance City,3,16,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/15937c6439c2407c845b8fe8bc9e1819/tapdancecity_list.png,1997,she,"Kentucky, USA",
+tm-opera-o,TM Opera O,3,13,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/64289b3630bf46d3aa4a97039b3923f3/tmoperao_list.png,1996,she,"Urakawa, Hokkaido",Kineusu Farm
+tokai-teio,Tokai Teio,4,20,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/cadcd418eba148898a2621f878da87ea/tokaiteio_list.png,1988,she,"Niikappu, Hokkaido",Nagahama Farm
+tosen-jordan,Tosen Jordan,2,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/a4ed11cb612f4cc1ad6ea3c167c9ac85/tosenjordan_list.png,2006,she,"Abira, Hokkaido",
+transcend,Transcend,3,9,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/a3bed0aee9c04959a8086d09c8409b66/transcend_list.png,2006,she,"Niikappu, Hokkaido",
+tsurumaru-tsuyoshi,Tsurumaru Tsuyoshi,4,6,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/549338befba74a278b03f1fb9e2d1e50/tsurumarutsuyoshi_list.png,1995,she,"Saru District, Hokkaido",
+twin-turbo,Twin Turbo,4,13,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/36e7e622a69b45f6b3d00bc0c9b48ab7/twinturbo_list.png,1988,she,"Shizunai, Hokkaido",Fukuoka Farm
+verxina,Verxina,3,5,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/427bf6bd17d844b383e332e2db60e782/verxina_list.png,2009,she,"Abira, Hokkaido",Northern Farm
+victoire-pisa,Victoire Pisa,3,31,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/74830f0fde314abca6ff711118afbdfb/victoirepisa_list.png,2007,she,"Chitose, Hokkaido",
+vivlos,Vivlos,4,9,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/88bb264a970c4551b5fae492cd0518a1/vivlos_list.png,2013,she,"Abira, Hokkaido",
+vodka,Vodka,4,4,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/8ac7b341d0d94da092a76dbb568581d6/vodka_list.png,2004,she,"Shizunai, Hokkaido",Country Farm
+win-variation,Win Variation,4,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/c15373cabd854df7ae8c16be37c28db8/winvariation_list.png,2008,she,"Abira, Hokkaido",
+winning-ticket,Winning Ticket,3,21,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/b3fb7ecb2a2d4529b788ce72cd10e4c6/winningticket_list.png,1990,she,"Shizunai, Hokkaido",Fujiwara Farm
+wonder-acute,Wonder Acute,3,14,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/0035d494d1d447a5b09f103ae0983b80/wonderacute_list.png,2006,she,"Mitsuishi, Hokkaido",
+yaeno-muteki,Yaeno Muteki,4,11,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/caa3ad8e1507499ab727e27bd353f59c/yaenomuteki_list.png,1985,she,"Urakawa, Hokkaido",
+yamanin-zephyr,Yamanin Zephyr,5,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/e62bd533503649a785c537401292f159/yamaninzephyr_list.png,1988,she,"Niikappu, Hokkaido",Nishikioka Farm
+yukino-bijin,Yukino Bijin,3,10,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/5dcb22f3b1ad45778c9ecb4d44d4213f/yukinobijin_list.png,1990,she,"Niikappu, Hokkaido",
+zenno-rob-roy,Zenno Rob Roy,3,27,https://images.microcms-assets.io/assets/973fc097984b400db8729642ddff5938/61ce5a3a4d6b46018c8f68e3f503d9c6/zennorobroy_list.png,2000,she,"Shiraoi, Hokkaido",Shiraoi Farm
