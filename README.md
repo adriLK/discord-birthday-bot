@@ -14,7 +14,7 @@ A Discord bot that saves members' birthdays and congratulates them at midnight i
 | `/birthday picture [file]` | Everyone | Add or change your own birthday picture, if the server allows it. Leave empty to remove it. |
 | `/birthday preview [belated]` | Manage Server | Privately see the post, with yourself as the birthday person |
 | `/birthday purge [user] [user_id]` | Manage Server | Erase everything saved about a person. Pick a current member, or paste the ID of someone who left. |
-| `/settings setting [value]` | Manage Server (the role also needs Manage Roles) | Change a server setting, chosen by name: announcement channel, time zone, birthday messages, default message, card color, member pictures or birthday role. Give no value to see the current one. |
+| `/settings setting [value]` | Manage Server (the role also needs Manage Roles) | Change a server setting, chosen by name: announcement channel, time zone, added message text, birthday message, card color, member pictures or birthday role. Give no value to see the current one. |
 | `/packs list` | Everyone | List the birthday packs and which are on here |
 | `/packs enable pack` / `/packs disable pack` | Manage Server | Turn a birthday pack on or off |
 | `/packs timezone pack [use]` | Manage Server | Choose whether an enabled pack's days follow its own time zone (the default) or the server's. Give no `use` to see the current choice. |
@@ -32,9 +32,9 @@ Every announcement is a colored card with the person's avatar. It starts with a 
 | On the day | Today, December 20, is Ann's birthday! 🎂 |
 | Up to 3 days late | December 20 was Ann's birthday! 🎂 |
 
-`/settings setting:Default message` rewrites that message for your server, with a box for the day and one for late posts. It can use the placeholders below and must include `{name}` or `{user}`. Clear a box to go back to the built-in wording. Birthday packs use it too, with `{user}` shown as the name.
+`/settings setting:Birthday message` rewrites that message for your server, with a box for the day and one for late posts. It can use the placeholders below and must include `{name}` or `{user}`. Clear a box to go back to the built-in wording. Birthday packs use it too, with `{user}` shown as the name.
 
-`/settings setting:Birthday messages` opens a pop-up with a box for each. Whatever you type is added after that message, in a new paragraph, and never replaces it. Clear a box to add nothing. The date is the birthday itself, without a year.
+`/settings setting:Added message text` opens a pop-up with a box for each. Whatever you type is added after that message, in a new paragraph, and never replaces it. Clear a box to add nothing. The date is the birthday itself, without a year.
 
 | Placeholder | Becomes |
 |---|---|
